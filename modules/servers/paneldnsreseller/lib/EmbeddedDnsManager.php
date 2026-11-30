@@ -641,7 +641,14 @@ class PanelDnsEmbeddedDnsManager
 
         $this->zonesCache = null;
         $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-        $this->flash('success', 'Zone deleted.');
+        // DELETE-WARN-01 (v1.9.7): a 200 can carry a `warning`: deleted in PanelDNS, but its
+        // DNS server refused, and PanelDNS's nightly purge retries. Say that, not "deleted".
+        $warning = PanelDnsResellerHooks::responseWarning($resp);
+        if ($warning !== null) {
+            $this->flash('warning', 'Zone deleted in PanelDNS, with a warning: ' . $warning);
+        } else {
+            $this->flash('success', 'Zone deleted.');
+        }
         return $this->redirectTo('zones');
     }
 
