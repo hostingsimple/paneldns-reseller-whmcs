@@ -216,6 +216,9 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   place as org-level zones; the Activity Log says so.
 - **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
   the client sees PanelDNS's warning instead of "Zone deleted.".
+- **Service notes are kept (v1.9.8).** The module writes the nameservers into its own
+  `[paneldns-nameservers]` block and leaves the rest of the notes alone; earlier versions
+  replaced the whole notes field on Create.
 - **WHMCS is the source of truth for status (v1.9.6).** The drift sync never makes a
   service less restricted than WHMCS has it and never terminates a service because
   PanelDNS answered "not found".

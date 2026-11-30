@@ -4,6 +4,40 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.9.8] — 2026-11-30
+
+Two smaller fixes found while fixing 1.9.7, each checked against the PanelDNS 3.153.0 source.
+
+### Fixed — the import cap counted bytes (IMPORT-CHARS-01)
+
+PanelDNS validates `zone_file` as `max:51200`, and Laravel counts a string's size in
+characters (`mb_strlen`). The module counted bytes, so a zone file with non-ASCII text was
+refused well below what PanelDNS accepts: 25,601 two-byte characters were "too large".
+`buildImportPayload()` now counts characters and refuses invalid UTF-8 first (the client
+sends JSON, and `json_encode()` cannot encode it). The form and the error say "51,200
+characters" instead of "50 KB". No byte ceiling is kept: JSON-encoded, 51,200 characters are
+at most about 600 KB, far under PanelDNS's 10 MB request limit (nginx and PHP) and WHMCS's
+POST limits. `IMPORT_MAX_BYTES` is now `IMPORT_MAX_CHARS`.
+
+### Fixed — the service notes were overwritten (NS-NOTES-02)
+
+`writeNameserversToServiceNotes()` replaced the whole `tblhosting.notes` field with the
+nameserver list, so a Create on a re-linked service erased the admin's notes and any
+`[paneldns-grace:…]` or `[paneldns-drift:not-found]` marker. The list now sits between
+`[paneldns-nameservers]` and `[/paneldns-nameservers]` at the top of the notes, and only that
+block is replaced. The unmarked block earlier versions wrote ("PanelDNS Nameservers:" then
+one hostname per line) is recognised and replaced, so an upgraded service does not list its
+nameservers twice; lines that are not bare hostnames are kept.
+
+### Tests
+
+430 tests, 1,190 assertions (421 before). `EmbeddedDnsManagerTest`'s byte-counting test,
+which pinned the old behaviour on purpose, now pins character counting (51,200 two- and
+four-byte characters accepted, 51,201 refused, invalid UTF-8 refused). New
+`ServiceNotesTest` (9): the block on empty and existing notes, replaced not stacked, found
+when moved, the legacy block (LF and CRLF, after a grace marker), the grace and drift
+markers kept, and a CreateAccount that keeps the existing notes.
+
 ## [1.9.7] — 2026-11-30
 
 API parity with PanelDNS 3.152.0. Each change was checked against the PanelDNS source.
