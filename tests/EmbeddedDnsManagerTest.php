@@ -20,30 +20,48 @@ final class EmbeddedDnsManagerTest extends TestCase
         $this->assertSame(['zone_file' => "@ 3600 IN A 192.0.2.1\n"], PanelDnsEmbeddedDnsManager::buildImportPayload("@ 3600 IN A 192.0.2.1\n"));
     }
 
-    public function test_import_accepts_exactly_50_kb(): void
+    public function test_import_accepts_exactly_51200_characters(): void
     {
-        $text = str_repeat('a', PanelDnsEmbeddedDnsManager::IMPORT_MAX_BYTES);
-        $this->assertSame(51200, PanelDnsEmbeddedDnsManager::IMPORT_MAX_BYTES, 'matches PanelDNS zone_file max:51200');
+        $text = str_repeat('a', PanelDnsEmbeddedDnsManager::IMPORT_MAX_CHARS);
+        $this->assertSame(51200, PanelDnsEmbeddedDnsManager::IMPORT_MAX_CHARS, 'matches PanelDNS zone_file max:51200');
         $this->assertSame($text, PanelDnsEmbeddedDnsManager::buildImportPayload($text)['zone_file']);
     }
 
-    public function test_import_rejects_one_byte_over_50_kb_with_a_clear_message(): void
+    public function test_import_rejects_one_character_over_with_a_clear_message(): void
     {
         try {
-            PanelDnsEmbeddedDnsManager::buildImportPayload(str_repeat('a', PanelDnsEmbeddedDnsManager::IMPORT_MAX_BYTES + 1));
+            PanelDnsEmbeddedDnsManager::buildImportPayload(str_repeat('a', PanelDnsEmbeddedDnsManager::IMPORT_MAX_CHARS + 1));
             $this->fail('expected InvalidArgumentException');
         } catch (\InvalidArgumentException $e) {
             $this->assertStringContainsString('too large', $e->getMessage());
-            $this->assertStringContainsString('50 KB', $e->getMessage());
+            $this->assertStringContainsString('51,201 characters', $e->getMessage());
+            $this->assertStringContainsString('51,200 characters', $e->getMessage());
         }
     }
 
-    public function test_import_counts_bytes_not_characters(): void
+    public function test_import_counts_characters_not_bytes(): void
     {
-        // 25,601 two-byte characters = 51,202 bytes: over the cap even though it is
-        // only 25,601 characters.
+        // IMPORT-CHARS-01: PanelDNS's max:51200 counts characters (Laravel uses mb_strlen).
+        // 51,200 two-byte characters (102,400 bytes) are accepted; up to 1.9.7 anything
+        // over 51,200 bytes was refused here although PanelDNS would take it.
+        $text = str_repeat('é', 51200);
+        $this->assertSame(102400, strlen($text));
+        $this->assertSame($text, PanelDnsEmbeddedDnsManager::buildImportPayload($text)['zone_file']);
+
+        // A four-byte character (U+1F310) counts once too: 51,200 of them, 204,800 bytes.
+        $globe = "\xF0\x9F\x8C\x90";
+        $this->assertSame(51200, mb_strlen(PanelDnsEmbeddedDnsManager::buildImportPayload(str_repeat($globe, 51200))['zone_file'], 'UTF-8'));
+
         $this->expectException(\InvalidArgumentException::class);
-        PanelDnsEmbeddedDnsManager::buildImportPayload(str_repeat('é', 25601));
+        PanelDnsEmbeddedDnsManager::buildImportPayload(str_repeat('é', 51201));
+    }
+
+    public function test_import_rejects_invalid_utf8(): void
+    {
+        // json_encode() refuses it, so the request would have gone out without zone_file.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('UTF-8');
+        PanelDnsEmbeddedDnsManager::buildImportPayload("@ 3600 IN TXT \xC3\x28\n");
     }
 
     public function test_import_rejects_empty_text(): void
@@ -151,7 +169,7 @@ final class EmbeddedDnsManagerTest extends TestCase
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones/9/import'));
         $this->assertSame('error', $out['vars']['flash']['type']);
-        $this->assertStringContainsString('50 KB', $out['vars']['flash']['msg']);
+        $this->assertStringContainsString('51,200 characters', $out['vars']['flash']['msg']);
     }
 
     public function test_record_update_does_not_refetch_the_record(): void

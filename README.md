@@ -30,7 +30,7 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   manager; DS records are displayed for submission at the domain registrar (requires
   PanelDNS 3.24+, silently hidden for older installs or providers without DNSSEC support)
 - **BIND zone export and import** — clients can download any zone as a BIND-format
-  `.zone` file from the record manager, and import a zone file of up to 50 KB
+  `.zone` file from the record manager, and import a zone file of up to 51,200 characters
   (PanelDNS's limit per import)
 - **Nameserver card** — the client area always shows the nameservers clients need to
   set at their registrar, so they never need to dig through old welcome emails. The

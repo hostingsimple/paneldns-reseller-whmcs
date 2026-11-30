@@ -48,10 +48,15 @@ class PanelDnsEmbeddedDnsManager
     const MSG_SERVER_ERROR = 'The DNS server could not complete this request. Please try again later.';
 
     /**
-     * IMPORT-01: PanelDNS validates zone_file as max:51200 (characters). Capped here in
-     * bytes, which is never more permissive.
+     * IMPORT-01 / IMPORT-CHARS-01: PanelDNS validates zone_file as max:51200, and Laravel's
+     * `max` on a string counts characters (mb_strlen). Up to 1.9.7 this was counted in
+     * bytes, so a zone file with non-ASCII text (a TXT record in another language, a
+     * comment) was refused here well below what PanelDNS accepts. No byte ceiling is needed
+     * for transport: JSON-encoded, 51,200 characters are at most about 600 KB (unicode
+     * escapes, 12 bytes for a character outside the BMP), far under PanelDNS's 10 MB request
+     * limit (nginx client_max_body_size, php post_max_size) and WHMCS's own POST limits.
      */
-    const IMPORT_MAX_BYTES = 51200;
+    const IMPORT_MAX_CHARS = 51200;
 
     /** PAGING-01: zones page at a fixed 50 → 20 pages = 1,000 zones per sub-client. */
     const ZONES_MAX_PAGES = 20;
@@ -224,8 +229,8 @@ class PanelDnsEmbeddedDnsManager
                 'service_id'     => (int) $this->params['serviceid'],
                 'csrf'           => $this->csrfToken(),
                 'zones'          => $this->fetchOwnZones(),
-                'import_max_kb'  => (int) (self::IMPORT_MAX_BYTES / 1024),
-                'import_max'     => self::IMPORT_MAX_BYTES,
+                'import_max'       => self::IMPORT_MAX_CHARS,
+                'import_max_label' => number_format(self::IMPORT_MAX_CHARS),
             ],
         ];
     }
@@ -608,7 +613,8 @@ class PanelDnsEmbeddedDnsManager
     }
 
     /**
-     * The import request body — checks the text is present and within 50 KB.
+     * The import request body — checks the text is present, UTF-8, and at most
+     * IMPORT_MAX_CHARS characters (IMPORT-CHARS-01).
      *
      * @throws \InvalidArgumentException with a client-readable message
      * @internal public for unit tests.
@@ -618,11 +624,18 @@ class PanelDnsEmbeddedDnsManager
         if (trim($zoneText) === '') {
             throw new \InvalidArgumentException('Paste the BIND-format zone file text.');
         }
-        $bytes = strlen($zoneText);
-        if ($bytes > self::IMPORT_MAX_BYTES) {
+        // The body is sent as JSON, which refuses invalid UTF-8 (the request went out with
+        // no zone_file and PanelDNS answered "required"), and characters are only countable
+        // in valid UTF-8.
+        if (!mb_check_encoding($zoneText, 'UTF-8')) {
+            throw new \InvalidArgumentException('The zone file is not valid UTF-8 text. Save it as UTF-8 and paste it again.');
+        }
+        $chars = mb_strlen($zoneText, 'UTF-8');
+        if ($chars > self::IMPORT_MAX_CHARS) {
             throw new \InvalidArgumentException(sprintf(
-                'Zone file too large (%s KB). PanelDNS accepts up to 50 KB per import — split the file and import it in parts.',
-                number_format($bytes / 1024, 1)
+                'Zone file too large (%s characters). PanelDNS accepts up to %s characters per import — split the file and import it in parts.',
+                number_format($chars),
+                number_format(self::IMPORT_MAX_CHARS)
             ));
         }
         return ['zone_file' => $zoneText];

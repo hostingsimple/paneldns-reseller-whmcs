@@ -193,8 +193,8 @@ Tick the option on the product, then, with a second test client whose service ha
 1. Click **Import (BIND)**, choose the test zone, paste
    `www 3600 IN A 192.0.2.10`
 2. ✅ Expected: "Zone file imported." and the records page lists the imported record
-3. Paste more than 50 KB of text and submit
-4. ✅ Expected: "Zone file too large (… KB). PanelDNS accepts up to 50 KB per import" —
+3. Paste more than 51,200 characters of text and submit
+4. ✅ Expected: "Zone file too large (… characters). PanelDNS accepts up to 51,200 characters per import" —
    and no `POST …/import` entry in the Module Log
 
 ---
