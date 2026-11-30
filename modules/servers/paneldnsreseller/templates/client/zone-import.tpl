@@ -12,7 +12,7 @@
 <div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:24px;">
     <h2 style="margin:0 0 6px;font-size:18px;">Import zone from BIND text</h2>
     <p style="margin:0 0 20px;color:#6b7280;font-size:13px;">
-        Paste the contents of a BIND-format zone file (up to {$import_max_kb|escape} KB).
+        Paste the contents of a BIND-format zone file (up to {$import_max_label|escape} characters).
         PanelDNS hands it to the zone's DNS provider, and depending on the provider the
         file can <strong>replace</strong> the records the zone has now.
         <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones" style="color:#0891b2;">Export the zone first</a>
@@ -49,7 +49,7 @@
                       placeholder="$ORIGIN example.com.&#10;$TTL 3600&#10;@   IN  SOA  ns1.example.com. hostmaster.example.com. (&#10;        2026052701 ; serial&#10;        ...&#10;)&#10;@   IN  A    1.2.3.4&#10;www IN  CNAME @&#10;@   IN  MX   10 mail.example.com."
                       style="width:100%;padding:12px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;font-family:monospace;line-height:1.5;resize:vertical;"></textarea>
             <p style="margin:6px 0 0;font-size:12px;color:#9ca3af;">
-                Standard BIND syntax. SOA, NS, A, AAAA, CNAME, MX, TXT, etc. Maximum {$import_max_kb|escape} KB —
+                Standard BIND syntax. SOA, NS, A, AAAA, CNAME, MX, TXT, etc. Maximum {$import_max_label|escape} characters —
                 split a larger file and import it in parts.
             </p>
         </div>

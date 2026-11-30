@@ -479,6 +479,10 @@ screens and the client area only ever show a generic "could not connect" line.
    Terminate then says the server did not report deleting them). The nameserver lists use
    PanelDNS 3.152.0's `effective` nameservers; on an older server they show the org's
    configured ones, as before.
+7. **1.9.8:** the nameservers in a service's notes move into a
+   `[paneldns-nameservers]` … `[/paneldns-nameservers]` block the next time Create runs for
+   it; the rest of the notes is kept (earlier versions replaced the whole field). Zone
+   imports are capped at 51,200 characters rather than 51,200 bytes.
 
 ### From 1.9.2 or earlier — the module was renamed
 

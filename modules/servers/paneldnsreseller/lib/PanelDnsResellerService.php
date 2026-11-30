@@ -274,6 +274,11 @@ class PanelDnsResellerService
      * Gives support staff instant visibility of "point this domain here" without
      * needing to log into PanelDNS. Best-effort: failures are swallowed so a
      * notes-write failure never blocks provisioning.
+     *
+     * NS-NOTES-02 (v1.9.8): only the module's own marked block is replaced
+     * (withNameserverNotes()); the admin's notes and the module's other markers stay. Up to
+     * 1.9.7 this overwrote the whole notes field, so a re-provision (Create on a re-linked
+     * service) erased the admin's notes, a grace marker or a drift not-found flag.
      */
     private function writeNameserversToServiceNotes(): void
     {
@@ -283,12 +288,50 @@ class PanelDnsResellerService
         $ns = $this->resolveNameservers();
         if (empty($ns)) return;
 
-        $note = 'PanelDNS Nameservers:' . PHP_EOL . implode(PHP_EOL, $ns);
         try {
-            \WHMCS\Database\Capsule::table('tblhosting')
-                ->where('id', $serviceId)
-                ->update(['notes' => $note]);
+            $notes = (string) \WHMCS\Database\Capsule::table('tblhosting')->where('id', $serviceId)->value('notes');
+            $new   = self::withNameserverNotes($notes, $ns);
+            if ($new !== $notes) {
+                \WHMCS\Database\Capsule::table('tblhosting')
+                    ->where('id', $serviceId)
+                    ->update(['notes' => $new]);
+            }
         } catch (\Throwable $e) { /* swallow — best-effort */ }
+    }
+
+    /** NS-NOTES-02: the block the module owns in tblhosting.notes. */
+    const NS_NOTES_OPEN  = '[paneldns-nameservers]';
+    const NS_NOTES_CLOSE = '[/paneldns-nameservers]';
+
+    /**
+     * NS-NOTES-02: the notes with the module's nameserver block set to $ns and everything
+     * else kept.
+     *
+     * The block sits between NS_NOTES_OPEN and NS_NOTES_CLOSE at the top of the notes, so
+     * it can be found and replaced again. Before 1.9.8 the module wrote an unmarked
+     * "PanelDNS Nameservers:" header followed by one hostname per line (as the whole
+     * notes field); that legacy block is recognised (only lines that look like a dotted
+     * hostname) and replaced too, so an upgraded service does not list its nameservers
+     * twice. Text the admin typed, and the grace / drift markers, are left where they are.
+     *
+     * @param list<string> $ns
+     * @internal public for unit tests.
+     */
+    public static function withNameserverNotes(string $notes, array $ns): string
+    {
+        $open  = preg_quote(self::NS_NOTES_OPEN, '/');
+        $close = preg_quote(self::NS_NOTES_CLOSE, '/');
+        $rest  = (string) preg_replace('/' . $open . '.*?' . $close . '[ \t]*(\r?\n)?/s', '', $notes);
+        // The pre-1.9.8 unmarked block: the header, then hostname lines only.
+        $rest  = (string) preg_replace(
+            '/^PanelDNS Nameservers:[ \t]*(\r?\n|$)([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\.?[ \t]*(\r?\n|$))*/m',
+            '',
+            $rest
+        );
+        $rest  = trim((string) preg_replace("/(\r?\n){3,}/", "\n\n", $rest));
+
+        $block = self::NS_NOTES_OPEN . "\nPanelDNS Nameservers:\n" . implode("\n", $ns) . "\n" . self::NS_NOTES_CLOSE;
+        return $block . ($rest !== '' ? "\n" . $rest : '');
     }
 
     /** Zone + record limits for this order (Configurable Options win — CONF-01). */

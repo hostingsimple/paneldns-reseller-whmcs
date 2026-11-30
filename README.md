@@ -30,14 +30,16 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   manager; DS records are displayed for submission at the domain registrar (requires
   PanelDNS 3.24+, silently hidden for older installs or providers without DNSSEC support)
 - **BIND zone export and import** — clients can download any zone as a BIND-format
-  `.zone` file from the record manager, and import a zone file of up to 50 KB
+  `.zone` file from the record manager, and import a zone file of up to 51,200 characters
   (PanelDNS's limit per import)
 - **Nameserver card** — the client area always shows the nameservers clients need to
   set at their registrar, so they never need to dig through old welcome emails. The
   overview, welcome email and service notes show the org's effective nameservers (verified
   white-label names, else the server group's, else the platform defaults; PanelDNS
   3.152.0+, older servers show the configured names); the records page shows the zone's own
-  nameservers, which differ when the zone's DNS provider assigns its own
+  nameservers, which differ when the zone's DNS provider assigns its own. In the service
+  notes they sit between `[paneldns-nameservers]` and `[/paneldns-nameservers]`; the module
+  replaces only that block and keeps the rest of the notes
 - **Auto-create DNS zones** — when a domain on the client's account is registered
   through WHMCS, or its transfer completes, a matching DNS zone is created automatically
   in PanelDNS
@@ -214,6 +216,9 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   place as org-level zones; the Activity Log says so.
 - **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
   the client sees PanelDNS's warning instead of "Zone deleted.".
+- **Service notes are kept (v1.9.8).** The module writes the nameservers into its own
+  `[paneldns-nameservers]` block and leaves the rest of the notes alone; earlier versions
+  replaced the whole notes field on Create.
 - **WHMCS is the source of truth for status (v1.9.6).** The drift sync never makes a
   service less restricted than WHMCS has it and never terminates a service because
   PanelDNS answered "not found".
