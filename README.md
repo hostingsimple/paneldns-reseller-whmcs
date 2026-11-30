@@ -16,7 +16,7 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 | Admin suspends service | Sub-client suspended in PanelDNS |
 | Admin unsuspends | Sub-client re-activated |
 | Client pays an overdue invoice | WHMCS unsuspends a service it suspended for non-payment (Automation Settings → Enable Unsuspension), which re-activates the sub-client. A suspension with any other reason stays |
-| Admin terminates | The sub-client's zones are deleted, then the sub-client (or it is suspended for a configurable grace period, and both are deleted when it ends) |
+| Admin terminates | The sub-client is deleted, and PanelDNS (3.106.1+) deletes its zones with it; Panel Sync zones go back to your org instead (or it is suspended for a configurable grace period, and deleted when it ends) |
 | Admin changes package | Zone and record limits updated (zone limit = plan + active "PanelDNS +N Zones" addons) |
 | Client updates profile | Name synced to PanelDNS automatically (the email stays fixed — it is the sub-client's sign-in identity) |
 
@@ -33,7 +33,11 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   `.zone` file from the record manager, and import a zone file of up to 50 KB
   (PanelDNS's limit per import)
 - **Nameserver card** — the client area always shows the nameservers clients need to
-  set at their registrar, so they never need to dig through old welcome emails
+  set at their registrar, so they never need to dig through old welcome emails. The
+  overview, welcome email and service notes show the org's effective nameservers (verified
+  white-label names, else the server group's, else the platform defaults; PanelDNS
+  3.152.0+, older servers show the configured names); the records page shows the zone's own
+  nameservers, which differ when the zone's DNS provider assigns its own
 - **Auto-create DNS zones** — when a domain on the client's account is registered
   through WHMCS, or its transfer completes, a matching DNS zone is created automatically
   in PanelDNS
@@ -85,7 +89,7 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 |---|---|
 | WHMCS | 8.7 or later |
 | PHP | 8.2 or later |
-| PanelDNS | 3.5.0 or later (consent stamping needs 3.48.0+; checked against the 3.103 API) |
+| PanelDNS | 3.106.1 or later (Terminate relies on PanelDNS deleting the sub-client's zones; earlier servers leave them live). 3.152.0+ for the effective nameservers (older servers show the configured ones). Consent stamping needs 3.48.0+. Checked against the 3.152.0 API |
 | PHP extensions | `curl`, `json` (standard on all modern hosts) |
 
 You must have an active PanelDNS account with at least one reseller org.
@@ -122,7 +126,7 @@ are available:
 | Zone Limit | 5 | Maximum DNS zones this sub-client can create. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Zone Limit`. |
 | Max Records Per Zone | 100 | Maximum DNS records per zone. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Max Records Per Zone`. |
 | Send Welcome Email | Yes | Email the client a portal login link and nameserver details on provisioning. |
-| NS1–NS4 Hostname | **(blank)** | Override the nameservers shown in the welcome email and client area for this product (white-label branding). Leave blank to use the org's default nameservers. |
+| NS1–NS4 Hostname | **(blank)** | Override the nameservers shown in the welcome email, service notes and overview for this product (white-label branding). Leave blank to use the org's effective nameservers. The records page shows each zone's own nameservers when PanelDNS has them. |
 | SOA Email | **(blank)** | Override the SOA contact email shown in the welcome email. |
 | Auto-Create Zone on Domain Order | Yes | Automatically create a DNS zone when a domain on the client's account is registered, or its transfer completes (`DomainTransferCompleted`). A transfer that has only been submitted creates nothing. If the client has several DNS services with this on, the one ordered with the domain gets the zone; if none was, nothing is created and the Activity Log says why. |
 | Auto-Delete Zone on Domain Expiry | No | Remove the DNS zone when a domain is deleted. Disabled by default. Picks the service the same way as auto-create. |
@@ -202,9 +206,14 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   only for an Active service, and only for the account owner or a user with the WHMCS
   **Perform Single Sign-On** permission on that account. Other users see the overview
   without the DNS buttons.
-- **Terminate removes the zones (v1.9.6).** PanelDNS deletes only the sub-client when asked
-  to, so the module deletes the sub-client's zones first; a failed zone delete keeps the
-  sub-client so the run can be repeated.
+- **Terminate leaves the zones to PanelDNS (v1.9.7).** Since PanelDNS 3.106.1, deleting a
+  sub-client deletes its zones server-side, and keeps Panel Sync zones (they go back to your
+  org). 1.9.6 deleted every zone itself first, Panel Sync zones included; 1.9.7 makes only
+  the sub-client delete. If a zone cannot be deleted, PanelDNS keeps the sub-client and
+  Terminate fails, so it can be repeated. On PanelDNS before 3.106.1 the zones are left in
+  place as org-level zones; the Activity Log says so.
+- **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
+  the client sees PanelDNS's warning instead of "Zone deleted.".
 - **WHMCS is the source of truth for status (v1.9.6).** The drift sync never makes a
   service less restricted than WHMCS has it and never terminates a service because
   PanelDNS answered "not found".
