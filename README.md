@@ -37,7 +37,9 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   overview, welcome email and service notes show the org's effective nameservers (verified
   white-label names, else the server group's, else the platform defaults; PanelDNS
   3.152.0+, older servers show the configured names); the records page shows the zone's own
-  nameservers, which differ when the zone's DNS provider assigns its own
+  nameservers, which differ when the zone's DNS provider assigns its own. In the service
+  notes they sit between `[paneldns-nameservers]` and `[/paneldns-nameservers]`; the module
+  replaces only that block and keeps the rest of the notes
 - **Auto-create DNS zones** — when a domain on the client's account is registered
   through WHMCS, or its transfer completes, a matching DNS zone is created automatically
   in PanelDNS
