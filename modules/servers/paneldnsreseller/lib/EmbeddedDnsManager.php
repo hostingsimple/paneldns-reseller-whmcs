@@ -195,9 +195,10 @@ class PanelDnsEmbeddedDnsManager
                 'flash'          => $this->popFlash(),
                 'csrf'           => $this->csrfToken(),
                 'edit_record_id' => (int) ($_GET['edit'] ?? 0) ?: null,
-                // NS-CARD-01: pass nameservers so the records page can show
-                // the "point your domain here" card alongside the record editor.
-                'nameservers'    => $this->fetchNameservers(),
+                // NS-CARD-01 / NS-ZONE-01: the "point your domain here" card shows the
+                // zone's own nameservers (its provider's, else the org's), from the zone
+                // fetched above; the org-wide list only when the zone has none.
+                'nameservers'    => PanelDnsResellerService::zoneNameservers($this->api, $this->params, $zone),
                 // DNSSEC-01: current signing state + DS records. null if unsupported/no provider.
                 'dnssec'         => $dnssec,
             ],
@@ -641,7 +642,14 @@ class PanelDnsEmbeddedDnsManager
 
         $this->zonesCache = null;
         $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-        $this->flash('success', 'Zone deleted.');
+        // DELETE-WARN-01 (v1.9.7): a 200 can carry a `warning`: deleted in PanelDNS, but its
+        // DNS server refused, and PanelDNS's nightly purge retries. Say that, not "deleted".
+        $warning = PanelDnsResellerHooks::responseWarning($resp);
+        if ($warning !== null) {
+            $this->flash('warning', 'Zone deleted in PanelDNS, with a warning: ' . $warning);
+        } else {
+            $this->flash('success', 'Zone deleted.');
+        }
         return $this->redirectTo('zones');
     }
 
@@ -735,18 +743,6 @@ class PanelDnsEmbeddedDnsManager
             $z = null;
         }
         return $this->zoneCache[$zoneId] = $z;
-    }
-
-    /**
-     * NS-CARD-01: the nameservers for the "point your domain here" card. Same source as
-     * the overview and the welcome email — the product's NS overrides first, then the
-     * org's nameservers (cached 5 minutes). Up to 1.9.2 this page ignored the overrides.
-     *
-     * @return string[]
-     */
-    private function fetchNameservers(): array
-    {
-        return PanelDnsResellerService::nameserversFor($this->api, $this->params);
     }
 
     /**

@@ -37,6 +37,7 @@
 | `1.9.4` | 2026-11-18 | Security: no account linking by email — Bulk Sync reports matches, duplicate-email Create never links, sub-client id from Dedicated IP only; grace cron skips a re-linked sub-client |
 | `1.9.5` | 2026-11-18 | Security: zones only for the client's own domains (configoption12 opt-out with overlap check); auto-create on `DomainTransferCompleted`, not `AfterRegistrarTransfer`; generic "unavailable" for name conflicts; PAY-02: removed the `InvoicePaymentSuccess` hook that unsuspended on any payment |
 | `1.9.6` | 2026-11-18 | Security (rescan Medium/Low) + paneldns-whmcs 1.1.4 shared-code port (strict ids, drift policy, log redaction): drift sync treats WHMCS as source of truth, never terminates on 404; only `PanelDNS +N Zones` addons, limit recomputed; client-area DNS needs an Active service and the `productsso` permission; Terminate deletes the zones first; delete-confirm attribute escaping; generic 0/5xx client errors; SSRF resolve-once-and-pin; deterministic service for domain hooks |
+| `1.9.7` | 2026-11-30 | API parity with PanelDNS 3.152.0: Terminate is one `DELETE /sub-clients/{id}` (the server deletes the zones and keeps Panel Sync zones, TERM-ZONES-02); `effective` org nameservers, the zone's own on the records page (NS-EFFECTIVE-01, NS-ZONE-01); zone-delete `warning` shown (DELETE-WARN-01) |
 
 ## Overview
 
@@ -151,12 +152,27 @@ grants zones; never add a fallback number. The zone limit is recomputed, never a
 `localAPI('ModuleChangePackage')`, with `$addonStateOverride` carrying the state the addon
 is moving to.
 
-### Terminate deletes zones (v1.9.6, TERM-ZONES-01)
+### Terminate leaves the zones to PanelDNS (v1.9.7, TERM-ZONES-02)
 
-PanelDNS's `DELETE /sub-clients/{id}` deletes only the row (zones FK `nullOnDelete`, so
-zones would stay live as org zones). `deleteSubClientZones()` runs before every
-sub-client delete (TerminateAccount, grace cron), deletes only zones whose `sub_client_id`
-matches, and on any failure keeps the sub-client (grace marker kept).
+Since PanelDNS 3.106.1, `DELETE /sub-clients/{id}` deletes the sub-client's zones itself
+(SEC-SUBCLIENT-DELETE-ZONES-01) and keeps Panel Sync zones, which go back to the org
+(PSYNC-OWNERS-01). A zone it cannot delete keeps the sub-client and answers 502. It answers
+`data.zones_deleted` and, when a DNS server refused, a top-level `warning`.
+TerminateAccount and the grace cron make only that call; `logSubClientDeleted()` logs the
+count and any warning, and says so when an older server reports no count. Never list and
+delete zones before it: 1.9.6's `deleteSubClientZones()` (TERM-ZONES-01) did, and so
+deleted the Panel Sync zones the server keeps.
+
+### Nameservers (v1.9.7, NS-EFFECTIVE-01, NS-ZONE-01, DELETE-WARN-01)
+
+- `GET /org/nameservers`: `nameservers` is the configured white-label set, verified or not;
+  `effective` (3.152.0+) is what new zones get. `PanelDnsResellerService::orgNameservers()`
+  reads `effective`, else `nameservers` only when `effective` is absent. Product overrides
+  (configoption4-7) still win in `nameserversFor()` (overview, welcome email, service notes).
+- The records page uses the zone's own `nameservers` (ZoneApiResource) through
+  `zoneNameservers()`, else `nameserversFor()`.
+- A 200 zone delete may carry `warning`; `PanelDnsResellerHooks::responseWarning()` reads it
+  from `raw_body` (the shared client keeps only `data`/`meta`) and the client sees it.
 
 ### Errors, templates, SSRF, domain hooks (v1.9.6)
 
@@ -232,7 +248,9 @@ through that layout.
 
 ## PanelDNS API compatibility
 
-Compatible with **PanelDNS v3.5.x and later**; checked against the **v3.103.x** API.
+Needs **PanelDNS 3.106.1 or later** for Terminate to remove a sub-client's zones (earlier
+servers leave them live as org zones); otherwise compatible with v3.5.x and later. Checked
+against the **v3.152.0** API (`effective` nameservers need 3.152.0; older servers fall back).
 Consent stamping needs v3.48.0+ (`GET /api/v1/legal-version`). Tokens minted before
 v3.98.0 have no org binding (PanelDNS falls back to the owner's first org) — re-mint them.
 
@@ -241,9 +259,14 @@ API facts the module depends on (re-check when PanelDNS changes):
 - `/api/v1/sub-clients` and `/api/v1/zones` page at a **fixed 50** and ignore `per_page`;
   `/zones/{id}/records` honours `per_page` 1–500. Page by `meta.total` (`getAllPages()`).
 - `POST /zones/{id}/import` takes `zone_file` (max 51,200) and returns `data: null`.
-- `DELETE /sub-clients/{id}` deletes only the sub-client row; its zones keep resolving as
-  org-level zones (FK `nullOnDelete`). Delete them first (`DELETE /zones/{id}`, which
-  removes them at the provider). There is no call that suspends a sub-client's zones.
+- `DELETE /sub-clients/{id}` (3.106.1+) deletes the sub-client's zones, then the row;
+  Panel Sync zones go back to the org; 502 and the sub-client kept if a zone delete fails;
+  `data.zones_deleted`, optional `warning`. Before 3.106.1 it deleted only the row. There is
+  no call that suspends a sub-client's zones.
+- `DELETE /zones/{id}` can answer 200 with a top-level `warning` (DNS server refused; the
+  zone is deleted in PanelDNS and the nightly purge retries).
+- `GET /org/nameservers` returns `nameservers`, `verified`, `soa_email` and (3.152.0+)
+  `effective`, `effective_source`. The zone resource carries `nameservers` (its delegation).
 - `PATCH /sub-clients/{id}` accepts only `name`, `status`, `zone_limit`, `max_records`
   (email is fixed; `locale` is not accepted, despite the v3.22.0 column).
 - `POST /sub-clients` requires the email unique per org (422 `errors.email`) and a

@@ -4,6 +4,51 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.9.7] — 2026-11-30
+
+API parity with PanelDNS 3.152.0. Each change was checked against the PanelDNS source.
+**Run PanelDNS 3.106.1 or later** (see the first item).
+
+### Fixed — Terminate deleted Panel Sync zones (TERM-ZONES-02)
+
+Since PanelDNS 3.106.1, `DELETE /api/v1/sub-clients/{id}` deletes the sub-client's zones
+itself, and keeps the ones that belong to Panel Sync: they go back to the org instead of
+being deleted from DNS. 1.9.6 (TERM-ZONES-01) listed the sub-client's zones and deleted
+each one before deleting the sub-client, so it deleted the Panel Sync zones the server
+keeps on purpose. TerminateAccount and the grace-period cron now make only the sub-client
+call. If a zone cannot be deleted, PanelDNS keeps the sub-client and answers 502; Terminate
+shows that error and can be run again, and the cron keeps its marker and retries. The
+Activity Log line gives the server's `zones_deleted` count and any `warning` (zones still on
+their DNS server). On PanelDNS before 3.106.1 the zones stay live as org-level zones, and
+the log line says the server reported no zone count. Terminate now needs only the
+`sub_clients:write` scope.
+
+### Fixed — nameservers could be unverified white-label names (NS-EFFECTIVE-01, NS-ZONE-01)
+
+- The overview card, the welcome email and the service notes read `nameservers` from
+  `GET /api/v1/org/nameservers`: the org's configured white-label names, verified or not.
+  They now read `effective` (PanelDNS 3.152.0+: the verified white-label names, else the
+  server group's, else the platform defaults) and fall back to `nameservers` only when
+  `effective` is absent. Product NS overrides still win. The cache key changed, so a list
+  cached by 1.9.6 is not reused.
+- The records page used the org-wide list for every zone. It now shows the zone's own
+  `nameservers` from the zone it already fetches (its DNS provider's, else the org's),
+  and the org-wide list only when the zone has none.
+
+### Fixed — a refused zone delete said "Zone deleted." (DELETE-WARN-01)
+
+`DELETE /api/v1/zones/{id}` answers 200 with a `warning` when the zone's DNS server refused
+(PanelDNS deleted the zone and its nightly purge retries). The client now sees the
+warning, in amber.
+
+### Tests
+
+420 tests (was 408). `TerminateZonesTest` is rewritten for the one-call Terminate (it fails
+if the module lists or deletes zones itself, and covers the 502, 404, warning and
+older-server cases, and the grace cron). The new `NameserversEffectiveTest` covers
+`effective` versus `nameservers`, overrides, the welcome email, service notes, overview,
+the records page and the zone-delete warning.
+
 ## [1.9.6] — 2026-11-18
 
 Fixes for the Medium and Low findings of the 2026-11-18 PanelDNS security rescan

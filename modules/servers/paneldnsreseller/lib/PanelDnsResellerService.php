@@ -178,11 +178,11 @@ class PanelDnsResellerService
     /**
      * Resolve the nameserver list for a product/service.
      * Prefers per-product NS overrides (configoption4-7); falls back to the org's
-     * configured nameservers from /api/v1/org/nameservers, cached 5 minutes per
+     * nameservers from /api/v1/org/nameservers (orgNameservers()), cached 5 minutes per
      * server+token (RATE-CALLS-01: the overview page used to call it on every view).
      *
-     * Shared by the overview, the welcome email and the embedded record manager, so all
-     * three show the same (white-label) hostnames.
+     * Shared by the overview card, the welcome email and the service notes. The records
+     * page prefers the zone's own `nameservers` (zoneNameservers()).
      *
      * @return string[] e.g. ['ns1.example.com', 'ns2.example.com']
      */
@@ -197,7 +197,9 @@ class PanelDnsResellerService
 
         if (!empty($overrides)) return $overrides;
 
-        $key = 'paneldns-org-ns:' . $api->identityHash();
+        // NS-EFFECTIVE-01: a new key, so a list cached from `nameservers` by 1.9.6 is not
+        // served for another five minutes after the upgrade.
+        $key = 'paneldns-org-ns-effective:' . $api->identityHash();
         $cached = self::cacheGet($key);
         if (is_array($cached)) {
             return $cached;
@@ -207,12 +209,58 @@ class PanelDnsResellerService
         if (!$resp['ok']) {
             return []; // not cached — try again next time
         }
-        $ns = array_values(array_filter(
-            array_map('strval', (array) ($resp['data']['nameservers'] ?? [])),
-            fn ($v) => $v !== ''
-        ));
+        $ns = self::orgNameservers(is_array($resp['data']) ? $resp['data'] : null);
         self::cachePut($key, $ns, self::TTL_NAMESERVERS);
         return $ns;
+    }
+
+    /**
+     * NS-EFFECTIVE-01 (v1.9.7): the list to show from a GET /api/v1/org/nameservers `data`.
+     *
+     * `nameservers` is the org's configured white-label set, verified or not, so a
+     * customer could be told to delegate to names that do not answer. PanelDNS 3.152.0
+     * adds `effective`: what the org's new zones actually get (its verified white-label
+     * names, else its server group's, else the platform's Default Nameservers). Use it;
+     * fall back to `nameservers` only when `effective` is absent (an older server).
+     *
+     * @internal public for unit tests.
+     * @return string[]
+     */
+    public static function orgNameservers(?array $data): array
+    {
+        if ($data === null) return [];
+        $list = array_key_exists('effective', $data) ? $data['effective'] : ($data['nameservers'] ?? []);
+        return self::cleanNameserverList($list);
+    }
+
+    /**
+     * NS-ZONE-01 (v1.9.7): the "point your domain here" list for one zone.
+     *
+     * The zone resource carries `nameservers` (ZoneApiResource, PROVIDER-NS-01): the ones
+     * the zone's DNS provider assigned (Cloudflare, Route 53, ...), else the org's ns1-ns4.
+     * That is the zone's real delegation, which the org-wide list is not when the zone is on
+     * a provider with its own nameservers. Empty (not read from the provider yet, or an older
+     * server without the field) falls back to nameserversFor().
+     *
+     * @internal public for unit tests.
+     * @return string[]
+     */
+    public static function zoneNameservers(PanelDnsResellerApi $api, array $params, array $zone): array
+    {
+        $own = self::cleanNameserverList($zone['nameservers'] ?? []);
+        return $own !== [] ? $own : self::nameserversFor($api, $params);
+    }
+
+    /** @return string[] trimmed, non-empty, unique hostnames from an API list. */
+    private static function cleanNameserverList($list): array
+    {
+        if (!is_array($list)) return [];
+        $out = [];
+        foreach ($list as $ns) {
+            $ns = is_scalar($ns) ? trim((string) $ns) : '';
+            if ($ns !== '') $out[] = $ns;
+        }
+        return array_values(array_unique($out));
     }
 
     private function resolveNameservers(): array
@@ -548,9 +596,9 @@ class PanelDnsResellerService
             // GRACE-01: suspend instead of delete. DailyCronJob processes the
             // actual deletion once the deadline passes. Terminated WHMCS services
             // are excluded from PanelDnsResellerDriftSync so the suspension is not reversed.
-            // TERM-ZONES-01: the zones are deleted with the sub-client when the period
-            // ends. Until then they keep resolving: the reseller API has no call that
-            // takes a sub-client's zones offline without deleting them.
+            // TERM-ZONES-02: the zones are deleted with the sub-client (server-side) when
+            // the period ends. Until then they keep resolving: the reseller API has no call
+            // that takes a sub-client's zones offline without deleting them.
             $resp = $this->api->patchSubClient($id, ['status' => 'suspended']);
             if (!$resp['ok']) return $resp['error'] ?: 'Grace-period suspend failed.';
 
@@ -566,19 +614,20 @@ class PanelDnsResellerService
             return 'success';
         }
 
-        // TERM-ZONES-01 (v1.9.6): delete the sub-client's zones first. PanelDNS deletes only
-        // the sub-client row and keeps its zones live as org-level zones. On a failure the
-        // sub-client is kept, so running Terminate again picks up where this stopped.
-        $zones = PanelDnsResellerHooks::deleteSubClientZones($this->api, $id);
-        if (!$zones['ok']) {
-            return "PanelDNS: sub-client #{$id} was not deleted because {$zones['error']}"
-                . ($zones['deleted'] > 0 ? " ({$zones['deleted']} zone(s) were deleted)" : '')
-                . '. Run Terminate again.';
-        }
-
+        // TERM-ZONES-02 (v1.9.7): one call. Since PanelDNS 3.106.1, DELETE /sub-clients/{id}
+        // deletes the sub-client's zones itself (provider delete, purge, audit) and keeps
+        // Panel Sync zones, which go back to the org instead of being deleted from DNS. The
+        // 1.9.6 loop (TERM-ZONES-01) listed and deleted every zone first, so it deleted the
+        // Panel Sync zones the server deliberately keeps. If a zone cannot be deleted the
+        // server keeps the sub-client and answers 502, so Terminate fails and can be re-run.
         $resp = $this->api->deleteSubClient($id);
-        if ($resp['ok'] || (int) $resp['status'] === 404) return 'success'; // 404: already gone
-        return $resp['error'] ?: 'Terminate failed.';
+        if ((int) $resp['status'] === 404) return 'success'; // already gone
+        if (!$resp['ok']) {
+            return 'PanelDNS: sub-client #' . $id . ' was not deleted: '
+                . ($resp['error'] ?: 'Terminate failed.') . ' Run Terminate again.';
+        }
+        PanelDnsResellerHooks::logSubClientDeleted($id, $resp, 'service #' . (int) ($this->params['serviceid'] ?? 0));
+        return 'success';
     }
 
     public function changePackage(): string

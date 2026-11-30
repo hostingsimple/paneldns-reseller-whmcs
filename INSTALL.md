@@ -45,7 +45,7 @@ Licence status, legal version, org summary and nameservers need no scope.
 | Feature | Scopes |
 |---|---|
 | Create / Suspend / Unsuspend / Change Package | `sub_clients:write` |
-| Terminate (and the grace-period delete), which deletes the sub-client's zones first (since 1.9.6) | `sub_clients:write` + `zones:read` + `zones:write` |
+| Terminate (and the grace-period delete); PanelDNS deletes the zones itself (since 1.9.7) | `sub_clients:write` |
 | Create when the client's email already has a sub-client (duplicate-email check) | `sub_clients:read` |
 | "Login to PanelDNS" (admin + client SSO), welcome email | `sub_clients:write` |
 | Admin service tab, Resync Status, usage graphs, WHMCS Sync (ListAccounts), daily drift sync | `sub_clients:read` (+ `zones:read` for the zone names on the admin tab) |
@@ -473,6 +473,12 @@ screens and the client area only ever show a generic "could not connect" line.
    - After the first nightly run, look for `[paneldns-drift:not-found]` in service notes
      and `drift sync` lines in the Activity Log (see Daily drift sync). Before 1.9.6 those
      services would have been terminated.
+6. **1.9.7:** Terminate makes one call, `DELETE /api/v1/sub-clients/{id}`, and PanelDNS
+   deletes the zones. Run **PanelDNS 3.106.1 or later**: an older server deletes only the
+   sub-client and leaves its zones live as org-level zones (the Activity Log line after a
+   Terminate then says the server did not report deleting them). The nameserver lists use
+   PanelDNS 3.152.0's `effective` nameservers; on an older server they show the org's
+   configured ones, as before.
 
 ### From 1.9.2 or earlier — the module was renamed
 
@@ -587,13 +593,13 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
   grants it under **Account → User Management**, or you can under the client's **Users**
   tab in the admin area.
 
-### Terminate returns "sub-client #N was not deleted because …"
+### Terminate returns "sub-client #N was not deleted: …"
 
-Since 1.9.6 Terminate deletes the sub-client's zones first, because PanelDNS keeps a
-deleted sub-client's zones live otherwise. If listing or deleting a zone fails (a DNS
-server error, or a rate limit on a sub-client with many zones), the sub-client is kept and
-the message names the zone. Run **Terminate** again; zones already deleted are not listed
-again. The grace-period job retries the same way on the next night.
+PanelDNS (3.106.1+) deletes a sub-client's zones when the sub-client is deleted. If one of
+them cannot be deleted, it keeps the sub-client and says how many zones failed; the message
+shows that. Run **Terminate** again; zones already deleted are gone. The grace-period job
+retries the same way on the next night. Panel Sync zones are never deleted this way: they
+go back to your org.
 
 ### Client can't add a zone
 
