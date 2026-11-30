@@ -580,7 +580,6 @@ class PanelDnsResellerHooks
                 // Dedicated IP) deletes nothing and keeps the marker for an admin. An empty
                 // value still just clears the marker.
                 $subClientId = (int) self::parseId($svc->sub_client_id ?? null);
-                $zones       = ['deleted' => 0];
                 if ($subClientId === 0 && trim((string) ($svc->sub_client_id ?? '')) !== '') {
                     logActivity("PanelDNS: grace period expired for service #{$svc->service_id}, but its Dedicated IP is not"
                         . ' a sub-client id. Nothing was deleted; the grace marker is kept for you to check the service.');
@@ -608,14 +607,10 @@ class PanelDnsResellerHooks
                 if ($subClientId > 0) {
                     try {
                         $api = self::apiForServer($svc);
-                        // TERM-ZONES-01 (v1.9.6): the zones first; a failure keeps the
-                        // marker so the next cron retries.
-                        $zones = self::deleteSubClientZones($api, $subClientId);
-                        if (!$zones['ok']) {
-                            logActivity('PanelDNS grace delete postponed for sub-client ' . $subClientId
-                                . ' (service #' . $svc->service_id . '): ' . $zones['error'] . '. Will retry on the next cron.');
-                            continue;
-                        }
+                        // TERM-ZONES-02 (v1.9.7): PanelDNS 3.106.1+ deletes the zones with
+                        // the sub-client (Panel Sync zones go back to the org) and keeps
+                        // the sub-client if a zone delete fails, so a failure below keeps
+                        // the marker and the next cron retries.
                         $resp = $api->deleteSubClient($subClientId);
                     } catch (\Throwable $e) {
                         logActivity('PanelDNS grace delete failed for service #' . $svc->service_id
@@ -641,64 +636,60 @@ class PanelDnsResellerHooks
                         ->update(['notes' => self::stripGraceMarker((string) $svc->notes)]);
                 } catch (\Throwable $e) { /* swallow */ }
 
-                logActivity("PanelDNS: grace period expired, deleted sub-client {$subClientId}"
-                    . ' and ' . (int) $zones['deleted'] . " zone(s) (service #{$svc->service_id})");
+                if ($subClientId > 0) {
+                    self::logSubClientDeleted($subClientId, $resp, "service #{$svc->service_id}, grace period expired");
+                } else {
+                    logActivity("PanelDNS: grace period expired for service #{$svc->service_id}, which has no sub-client;"
+                        . ' grace marker removed.');
+                }
             }
         } catch (\Throwable $e) {
             logActivity('PanelDNS grace period cron error (' . get_class($e) . ')');
         }
     }
 
-    /** TERM-ZONES-01: zones are listed 50 per page; 100 pages = 5,000 zones per sub-client. */
-    const TERMINATE_ZONES_MAX_PAGES = 100;
+    /**
+     * TERM-ZONES-02 (v1.9.7): log a successful DELETE /api/v1/sub-clients/{id}.
+     *
+     * PanelDNS 3.106.1+ answers `data.zones_deleted` (how many of the sub-client's zones it
+     * deleted; Panel Sync zones are not counted, they go back to the org) and, when a DNS
+     * server refused a zone delete, a top-level `warning` naming the zones still on that
+     * server (PanelDNS deleted them and its nightly purge retries). An older server sends
+     * neither and leaves the zones in place as org-level zones, so the log says so.
+     */
+    public static function logSubClientDeleted(int $subClientId, array $resp, string $context): void
+    {
+        $data = is_array($resp['data'] ?? null) ? $resp['data'] : [];
+        if ((int) ($resp['status'] ?? 0) === 404) {
+            $msg = "PanelDNS: sub-client {$subClientId} was already deleted ({$context})";
+        } elseif (array_key_exists('zones_deleted', $data)) {
+            $msg = "PanelDNS: deleted sub-client {$subClientId} and " . (int) $data['zones_deleted'] . " zone(s) ({$context})";
+        } else {
+            $msg = "PanelDNS: deleted sub-client {$subClientId} ({$context}). The server did not report deleting its"
+                . ' zones (PanelDNS before 3.106.1 keeps them as org-level zones); check them in PanelDNS.';
+        }
+        $warning = self::responseWarning($resp);
+        if ($warning !== null) {
+            $msg .= ' Warning from PanelDNS: ' . substr($warning, 0, 300);
+        }
+        if (function_exists('logActivity')) {
+            logActivity($msg);
+        }
+    }
 
     /**
-     * TERM-ZONES-01 (v1.9.6): delete every zone of a sub-client. Called before the
-     * sub-client itself is deleted, by TerminateAccount and the grace-period cron.
-     *
-     * PanelDNS's DELETE /api/v1/sub-clients/{id} deletes only the sub-client row; the zones
-     * FK is nullOnDelete, so up to 1.9.5 every zone of a terminated customer stayed live
-     * at the DNS provider as an org-level zone, and the name stayed blocked for whoever
-     * legitimately took the domain next. Each zone goes through DELETE /api/v1/zones/{id}
-     * (ZoneManager::deleteZone, which removes it at the provider).
-     *
-     * Stops at the first failure so the caller can keep the sub-client (and retry): a
-     * listing error, a listing cut short, or a zone delete that is refused. A 404 on a
-     * zone means it is already gone. Only zones whose sub_client_id is this sub-client
-     * are deleted, so a server that ignores the filter cannot take other zones with it.
-     *
-     * @return array{ok:bool, deleted:int, error:?string}
+     * DELETE-REFUSED: the top-level `warning` of a 200 delete (DELETE /zones/{id} and
+     * DELETE /sub-clients/{id}), or null. Read from the raw body because the shared API
+     * client keeps only `data` and `meta`.
      */
-    public static function deleteSubClientZones(PanelDnsResellerApi $api, int $subClientId): array
+    public static function responseWarning(array $resp): ?string
     {
-        if ($subClientId <= 0) {
-            return ['ok' => true, 'deleted' => 0, 'error' => null];
+        if (!($resp['ok'] ?? false) || !is_string($resp['raw_body'] ?? null)) {
+            return null;
         }
-
-        $list = $api->getAllPages('/api/v1/zones', ['sub_client_id' => $subClientId], self::TERMINATE_ZONES_MAX_PAGES);
-        if (!$list['ok']) {
-            return ['ok' => false, 'deleted' => 0, 'error' => 'listing its zones failed: ' . ($list['error'] ?? 'unknown error')];
-        }
-        if (!empty($list['truncated'])) {
-            return ['ok' => false, 'deleted' => 0, 'error' => 'it has more zones than one run can list ('
-                . count($list['data']) . ' of ' . (int) ($list['total'] ?? 0) . ')'];
-        }
-
-        $deleted = 0;
-        foreach ($list['data'] as $zone) {
-            if (!is_array($zone) || (int) ($zone['sub_client_id'] ?? 0) !== $subClientId) continue;
-            $zoneId = (int) ($zone['id'] ?? 0);
-            if ($zoneId <= 0) continue;
-
-            $del = $api->delete('/api/v1/zones/' . $zoneId);
-            if (!($del['ok'] ?? false) && (int) ($del['status'] ?? 0) !== 404) {
-                $name = preg_replace('/[^a-z0-9._-]/i', '', (string) ($zone['name'] ?? ''));
-                return ['ok' => false, 'deleted' => $deleted, 'error' => "deleting zone {$name} (#{$zoneId}) failed: "
-                    . substr((string) ($del['error'] ?? 'unknown error'), 0, 200)];
-            }
-            $deleted++;
-        }
-        return ['ok' => true, 'deleted' => $deleted, 'error' => null];
+        $decoded = json_decode($resp['raw_body'], true);
+        $w = is_array($decoded) ? ($decoded['warning'] ?? null) : null;
+        return is_string($w) && trim($w) !== '' ? trim($w) : null;
     }
 
     /**

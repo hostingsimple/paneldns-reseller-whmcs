@@ -548,9 +548,9 @@ class PanelDnsResellerService
             // GRACE-01: suspend instead of delete. DailyCronJob processes the
             // actual deletion once the deadline passes. Terminated WHMCS services
             // are excluded from PanelDnsResellerDriftSync so the suspension is not reversed.
-            // TERM-ZONES-01: the zones are deleted with the sub-client when the period
-            // ends. Until then they keep resolving: the reseller API has no call that
-            // takes a sub-client's zones offline without deleting them.
+            // TERM-ZONES-02: the zones are deleted with the sub-client (server-side) when
+            // the period ends. Until then they keep resolving: the reseller API has no call
+            // that takes a sub-client's zones offline without deleting them.
             $resp = $this->api->patchSubClient($id, ['status' => 'suspended']);
             if (!$resp['ok']) return $resp['error'] ?: 'Grace-period suspend failed.';
 
@@ -566,19 +566,20 @@ class PanelDnsResellerService
             return 'success';
         }
 
-        // TERM-ZONES-01 (v1.9.6): delete the sub-client's zones first. PanelDNS deletes only
-        // the sub-client row and keeps its zones live as org-level zones. On a failure the
-        // sub-client is kept, so running Terminate again picks up where this stopped.
-        $zones = PanelDnsResellerHooks::deleteSubClientZones($this->api, $id);
-        if (!$zones['ok']) {
-            return "PanelDNS: sub-client #{$id} was not deleted because {$zones['error']}"
-                . ($zones['deleted'] > 0 ? " ({$zones['deleted']} zone(s) were deleted)" : '')
-                . '. Run Terminate again.';
-        }
-
+        // TERM-ZONES-02 (v1.9.7): one call. Since PanelDNS 3.106.1, DELETE /sub-clients/{id}
+        // deletes the sub-client's zones itself (provider delete, purge, audit) and keeps
+        // Panel Sync zones, which go back to the org instead of being deleted from DNS. The
+        // 1.9.6 loop (TERM-ZONES-01) listed and deleted every zone first, so it deleted the
+        // Panel Sync zones the server deliberately keeps. If a zone cannot be deleted the
+        // server keeps the sub-client and answers 502, so Terminate fails and can be re-run.
         $resp = $this->api->deleteSubClient($id);
-        if ($resp['ok'] || (int) $resp['status'] === 404) return 'success'; // 404: already gone
-        return $resp['error'] ?: 'Terminate failed.';
+        if ((int) $resp['status'] === 404) return 'success'; // already gone
+        if (!$resp['ok']) {
+            return 'PanelDNS: sub-client #' . $id . ' was not deleted: '
+                . ($resp['error'] ?: 'Terminate failed.') . ' Run Terminate again.';
+        }
+        PanelDnsResellerHooks::logSubClientDeleted($id, $resp, 'service #' . (int) ($this->params['serviceid'] ?? 0));
+        return 'success';
     }
 
     public function changePackage(): string
