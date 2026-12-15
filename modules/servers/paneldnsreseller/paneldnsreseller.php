@@ -34,13 +34,16 @@ if (!defined('WHMCS')) {
     die('Access denied.');
 }
 
+require_once __DIR__ . '/lib/PanelDnsResellerModule.php';
+
 /**
  * Module version. Surfaced in AdminServicesTabFields() so the operator can
  * see at a glance which module build is installed against each WHMCS service.
- * Bump this in lockstep with the repo release tag.
+ * UA-VERSION-01 (v1.9.9): declared once, in PanelDnsResellerModule::VERSION, which
+ * the API User-Agent also reads.
  */
 if (!defined('PANELDNS_RESELLER_MODULE_VERSION')) {
-    define('PANELDNS_RESELLER_MODULE_VERSION', '1.9.8');
+    define('PANELDNS_RESELLER_MODULE_VERSION', PanelDnsResellerModule::VERSION);
 }
 
 require_once __DIR__ . '/lib/PanelDnsResellerService.php';

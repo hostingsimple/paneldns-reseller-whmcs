@@ -4,6 +4,30 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.9.9] — 2026-12-15
+
+### Fixed — the User-Agent said 0.1.0 (UA-VERSION-01)
+
+Every API call sent `User-Agent: paneldns-whmcs/0.1.0`, from a constant in
+`shared/PanelDnsApi.php` that was never bumped. PanelDNS 3.178.2+ records which integration an
+org uses from that header, so the version it saw was wrong. It now sends the module's release
+version (`paneldns-whmcs/1.9.9`); the `paneldns-whmcs/` prefix PanelDNS matches is unchanged.
+
+The version is declared once, in the new `lib/PanelDnsResellerModule.php`
+(`PanelDnsResellerModule::VERSION`). `PANELDNS_RESELLER_MODULE_VERSION` and the User-Agent
+both read it. It moved out of `paneldnsreseller.php` because WHMCS loads `hooks.php` (drift
+sync, grace cron, domain and addon hooks) without the main module file, and those calls must
+report the same version. `WHMCS_PANELDNS_API_VERSION` is gone.
+
+### Tests
+
+435 tests, 1,206 assertions (430 before). New `UserAgentVersionTest` (5): the request headers carry `paneldns-whmcs/<VERSION>`, PanelDNS's
+`#^paneldns-whmcs/#i` pattern still matches, no second version in `shared/PanelDnsApi.php`, the
+hooks path (only `lib/PanelDnsApi.php` loaded) reports the same version, and `build.php`'s
+default and the top CHANGELOG entry agree. `BuildZipTest` expects the new lib file in the ZIP.
+
+---
+
 ## [1.9.8] — 2026-11-30
 
 Two smaller fixes found while fixing 1.9.7, each checked against the PanelDNS 3.153.0 source.

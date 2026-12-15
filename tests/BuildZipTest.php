@@ -87,7 +87,7 @@ final class BuildZipTest extends TestCase
             'paneldnsreseller.php', 'hooks.php',
             'lib/PanelDnsApi.php', 'lib/LicenceCheck.php', 'lib/DriftSync.php', 'lib/WelcomeMail.php',
             'lib/PanelDnsResellerService.php', 'lib/PanelDnsResellerHooks.php', 'lib/PanelDnsResellerMigration.php',
-            'lib/EmbeddedDnsManager.php', 'templates/client/overview.tpl', 'templates/client/zone-import.tpl',
+            'lib/EmbeddedDnsManager.php', 'lib/PanelDnsResellerModule.php', 'templates/client/overview.tpl', 'templates/client/zone-import.tpl',
         ] as $required) {
             $this->assertContains('modules/servers/paneldnsreseller/' . $required, $names);
         }
