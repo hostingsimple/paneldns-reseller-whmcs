@@ -31,9 +31,10 @@ if (!defined('WHMCS')) { die('Access denied.'); }
  * returned under 'errors' so callers can react to a specific field (duplicate email).
  */
 
-if (!defined('WHMCS_PANELDNS_API_VERSION')) {
-    define('WHMCS_PANELDNS_API_VERSION', '0.1.0');
-}
+// UA-VERSION-01 (v1.9.9): the User-Agent reports the module's release version. The class
+// is the module's own (lib/PanelDnsResellerModule.php), next to this file once build.php
+// has copied it into lib/; hooks.php loads this file without paneldnsreseller.php.
+require_once __DIR__ . '/PanelDnsResellerModule.php';
 
 if (!class_exists('PanelDnsResellerApi', false)) {
 class PanelDnsResellerApi
@@ -509,6 +510,30 @@ class PanelDnsResellerApi
     }
 
     /**
+     * UA-VERSION-01 (v1.9.9): the User-Agent sent on every request. PanelDNS (3.178.2+,
+     * MKTG-INTEGRATIONS-01) names the integration an org uses from the `paneldns-whmcs/`
+     * prefix, so keep it; the version is the module's release version.
+     */
+    public static function userAgent(): string
+    {
+        return 'paneldns-whmcs/' . PanelDnsResellerModule::VERSION;
+    }
+
+    /**
+     * The request headers transport() sends.
+     *
+     * @return list<string>
+     */
+    protected function requestHeaders(): array
+    {
+        return [
+            'Accept: application/json',
+            'Authorization: Bearer ' . $this->apiKey,
+            'User-Agent: ' . self::userAgent(),
+        ];
+    }
+
+    /**
      * The network call, isolated so tests can substitute canned responses.
      *
      * @return array{status:int, body:?string, headers:array<string,string>, curl_error:string, curl_errno:int, primary_ip:string}
@@ -516,11 +541,7 @@ class PanelDnsResellerApi
     protected function transport(string $method, string $url, ?array $body): array
     {
         $ch = curl_init();
-        $headers = [
-            'Accept: application/json',
-            'Authorization: Bearer ' . $this->apiKey,
-            'User-Agent: paneldns-whmcs/' . WHMCS_PANELDNS_API_VERSION,
-        ];
+        $headers = $this->requestHeaders();
         $responseHeaders = [];
 
         $opts = [

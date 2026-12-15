@@ -216,6 +216,8 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   place as org-level zones; the Activity Log says so.
 - **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
   the client sees PanelDNS's warning instead of "Zone deleted.".
+- **The User-Agent names the real version (v1.9.9).** API calls send
+  `paneldns-whmcs/<module version>`; earlier versions sent `paneldns-whmcs/0.1.0`.
 - **Service notes are kept (v1.9.8).** The module writes the nameservers into its own
   `[paneldns-nameservers]` block and leaves the rest of the notes alone; earlier versions
   replaced the whole notes field on Create.
