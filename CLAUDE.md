@@ -195,6 +195,14 @@ deleted the Panel Sync zones the server keeps.
   candidates have a sub-client and the option ticked; several → the one with the domain's
   `orderid`, else none (logged). Never `->first()` without a rule.
 
+### Usage update
+
+- **Usage columns (USAGE-SRV-01, USAGE-OPTIN-01).** `UsageUpdate` runs once per server with no
+  service in `$params`; `usageUpdate()` writes `tblhosting` itself. The figures are counts, not
+  MB: write them only for products with `configoption13` ticked and an empty
+  `tblproducts.overagesenabled` ('0' is not off, WHMCS has billed it). Never write 0 for a
+  reading that failed.
+
 ### Shared files — keep in sync with paneldns-whmcs
 
 The following files exist in BOTH repos and must be kept in sync manually:

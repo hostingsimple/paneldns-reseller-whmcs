@@ -35,6 +35,24 @@ class PanelDnsResellerService
     const TTL_ORG         = 300;
     const TTL_NAMESERVERS = 300;
 
+    /** USAGE-SRV-01: summary calls per server in one UsageUpdate run (about 3 minutes). */
+    const USAGE_MAX_PER_RUN = 150;
+
+    /** USAGE-SRV-01: stop after this many connection failures in a row. */
+    const USAGE_MAX_UNREACHABLE = 3;
+
+    /**
+     * USAGE-SRV-01: 1.2 seconds between calls, 50 a minute. The lowest PanelDNS plan allows
+     * 60 a minute per organisation, shared with the client area.
+     */
+    const USAGE_PACE_MICROSECONDS = 1200000;
+
+    /**
+     * @internal test seam — called instead of the pause between UsageUpdate calls.
+     * @var null|\Closure
+     */
+    public static $usagePause = null;
+
     /**
      * @internal test seam — when set, called with the WHMCS params instead of building
      * a real API client (which also runs the DNS-based SSRF pre-flight).
@@ -742,35 +760,179 @@ class PanelDnsResellerService
     }
 
     /**
-     * UsageUpdate: return zone/record counts for WHMCS usage graphs.
-     * Zone count maps to "disk" and record count to "bandwidth" — the standard
-     * pattern for non-hosting modules without actual disk/bandwidth metrics.
+     * USAGE-SRV-01: UsageUpdate for one WHMCS server.
      *
-     * @return array{success: bool, diskusage?: int, disklimit?: int, bwusage?: int, bwlimit?: int}
+     * WHMCS calls UsageUpdate once a day per server, with server details only (no service,
+     * no model), and ignores the return value: the module writes tblhosting itself
+     * (developers.whmcs.com/provisioning-modules/usage-update). Up to 1.9.9 this read a
+     * service id that was never there and returned an array, so it did nothing.
+     *
+     * USAGE-OPTIN-01: zones and records are counts, but WHMCS labels these columns
+     * MB, bills them on a product with overage billing, and other tools read them as disk
+     * and bandwidth. So a service is written only when its product ticks "Report Counts as
+     * Disk/Bandwidth Usage" (configoption13, off by default), and never when the product's
+     * overage billing is, or may be, on (usageWanted()). With nothing to write, no API call
+     * is made.
+     *
+     * One summary call per service: no usage is documented on the sub-client list. The calls are
+     * paced (USAGE_PACE_MICROSECONDS), at most USAGE_MAX_PER_RUN per run (usageBatch()).
      */
-    public static function usageUpdate(array $params): array
+    public static function usageUpdate(array $params): void
     {
         try {
-            $svc = new self($params);
-            $id  = $svc->subClientId();
-            if (!$id) return ['success' => false];
+            $serverId = (int) ($params['serverid'] ?? 0);
+            if ($serverId <= 0) return;
 
-            $resp = $svc->api->subClientSummary($id);
-            if (!$resp['ok']) return ['success' => false];
+            $rows = \WHMCS\Database\Capsule::table('tblhosting')
+                ->join('tblproducts', 'tblhosting.packageid', '=', 'tblproducts.id')
+                ->where('tblhosting.server', $serverId)
+                ->whereIn('tblproducts.servertype', PanelDnsResellerHooks::SERVERTYPES)
+                ->whereIn('tblhosting.domainstatus', ['Active', 'Suspended'])
+                ->select(
+                    'tblhosting.id as service_id',
+                    'tblhosting.dedicatedip as paneldns_id',
+                    'tblproducts.configoption13 as report_usage',
+                    'tblproducts.overagesenabled as overages'
+                )
+                ->orderBy('tblhosting.id', 'asc')
+                ->get()
+                ->all();
 
-            $usage  = $resp['data']['usage']  ?? [];
-            $limits = $resp['data']['limits'] ?? [];
+            $wanted  = [];
+            $overage = 0;
+            foreach ($rows as $row) {
+                if (!self::usageOptedIn($row)) continue;
+                if (!self::usageWanted($row)) { $overage++; continue; }
+                // ID-STRICT-01: an IP address in Dedicated IP is not an id.
+                if (PanelDnsResellerHooks::parseId($row->paneldns_id ?? null) !== null) $wanted[] = $row;
+            }
+            if ($overage > 0) {
+                self::usageLog($serverId, "{$overage} service(s) skipped: overage billing is on for their product"
+                    . ' (or its setting could not be read as off), and PanelDNS counts must not be billed as MB.');
+            }
+            if ($wanted === []) return;
 
-            return [
-                'success'   => true,
-                'diskusage' => (int) ($usage['zones']   ?? 0),
-                'disklimit' => (int) ($limits['zones']  ?? 0),
-                'bwusage'   => (int) ($usage['records'] ?? 0),
-                'bwlimit'   => (int) ($limits['records'] ?? 0),
-            ];
+            $batch = self::usageBatch($wanted, self::USAGE_MAX_PER_RUN, intdiv(time(), 86400));
+            $api   = self::buildApi($params);
         } catch (\Throwable $e) {
-            return ['success' => false];
+            // Class only: the message may carry SQL or a hostname. Never throw into WHMCS's
+            // loop over servers.
+            self::usageLog((int) ($params['serverid'] ?? 0), 'failed (' . get_class($e) . '). Nothing was written.');
+            return;
         }
+
+        $written = $failed = $unreachable = 0;
+        $stopped = '';
+        foreach ($batch as $i => $row) {
+            try {
+                if ($i > 0) {
+                    self::$usagePause !== null ? (self::$usagePause)() : usleep(self::USAGE_PACE_MICROSECONDS);
+                }
+                $resp   = $api->subClientSummary((int) PanelDnsResellerHooks::parseId($row->paneldns_id));
+                $status = (int) ($resp['status'] ?? 0);
+
+                if (!$resp['ok']) {
+                    $failed++;
+                    if (in_array($status, [401, 403, 429], true)) {
+                        $stopped = " Stopped early: PanelDNS answered HTTP {$status}.";
+                        break;
+                    }
+                    // Each timeout costs up to 15 seconds: do not try a dead server 150 times.
+                    $unreachable = $status === 0 ? $unreachable + 1 : 0;
+                    if ($unreachable >= self::USAGE_MAX_UNREACHABLE) {
+                        $stopped = ' Stopped early: PanelDNS could not be reached.';
+                        break;
+                    }
+                    continue;
+                }
+                $unreachable = 0;
+
+                $columns = self::usageColumns(is_array($resp['data']) ? $resp['data'] : []);
+                if ($columns === []) { $failed++; continue; } // no reading is not a reading of 0
+
+                \WHMCS\Database\Capsule::table('tblhosting')
+                    ->where('id', (int) $row->service_id)
+                    ->update($columns + ['lastupdate' => date('Y-m-d H:i:s')]);
+                $written++;
+            } catch (\Throwable $e) {
+                $failed++; // one service must not stop the rest
+            }
+        }
+
+        if ($failed > 0 || $stopped !== '') {
+            self::usageLog($serverId, "{$written} service(s) updated, {$failed} failed and left as they were."
+                . $stopped . ' See the module log.');
+        }
+    }
+
+    /**
+     * USAGE-OPTIN-01: may counts be written for this service? Only with overage billing off,
+     * which WHMCS stores as an empty tblproducts.overagesenabled. Anything else counts as on,
+     * '0' included: WHMCS has billed overages on products holding '0'
+     * (whmcs.community/topic/295810). A missing value is not proof either.
+     *
+     * @internal public for unit tests
+     */
+    public static function usageWanted(object $row): bool
+    {
+        return self::usageOptedIn($row)
+            && isset($row->overages) && trim((string) $row->overages) === '';
+    }
+
+    /**
+     * USAGE-SRV-01: at most $max services per run; a larger server is covered in turn, a
+     * further slice each day, so a service that always fails cannot hold up the others.
+     *
+     * @param list<object> $rows
+     * @return list<object>
+     * @internal public for unit tests
+     */
+    public static function usageBatch(array $rows, int $max, int $day): array
+    {
+        $n = count($rows);
+        if ($n <= $max) return $rows;
+        $offset = ($day * $max) % $n;
+        return array_slice(array_merge(array_slice($rows, $offset), array_slice($rows, 0, $offset)), 0, $max);
+    }
+
+    /**
+     * USAGE-SRV-01: the tblhosting columns for a summary. Zones go to disk, records to
+     * bandwidth. A count that is missing or not a number is left out with its limit, so a
+     * failed reading never becomes 0. A limit of null is unlimited, which WHMCS stores as 0;
+     * an absent limit is left out.
+     *
+     * @return array<string,int> empty when there was no usable reading
+     * @internal public for unit tests
+     */
+    public static function usageColumns(array $summary): array
+    {
+        $usage  = is_array($summary['usage'] ?? null) ? $summary['usage'] : [];
+        $limits = is_array($summary['limits'] ?? null) ? $summary['limits'] : [];
+        $count  = static fn ($v): ?int => is_numeric($v) && $v >= 0 ? (int) $v : null;
+
+        $out = [];
+        foreach ([['disk', 'zones', 'zones'], ['bw', 'records', 'records']] as [$column, $used, $limit]) {
+            $n = $count($usage[$used] ?? null);
+            if ($n === null) continue;
+            $out[$column . 'usage'] = $n;
+            if (!array_key_exists($limit, $limits)) continue;
+            $max = $limits[$limit] === null ? 0 : $count($limits[$limit]);
+            if ($max !== null) $out[$column . 'limit'] = $max;
+        }
+        return $out;
+    }
+
+    private static function usageLog(int $serverId, string $msg): void
+    {
+        if (function_exists('logActivity')) {
+            logActivity("PanelDNS usage update, server #{$serverId}: " . $msg);
+        }
+    }
+
+    /** USAGE-OPTIN-01: the product's "Report Counts as Disk/Bandwidth Usage" (configoption13). */
+    private static function usageOptedIn(object $row): bool
+    {
+        return PanelDnsResellerHooks::isYes($row->report_usage ?? '');
     }
 
     /**

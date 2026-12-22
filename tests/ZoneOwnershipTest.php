@@ -388,7 +388,7 @@ final class ZoneOwnershipTest extends TestCase
         $opts = paneldnsreseller_ConfigOptions();
         $names = array_keys($opts);
         $this->assertSame('Allow Zones for Domains Not in This Account', $names[11] ?? null, 'must be configoption12');
-        $this->assertCount(12, $opts, 'new options go last — WHMCS stores them by position');
+        $this->assertCount(13, $opts, 'new options go last — WHMCS stores them by position');
         $this->assertSame('yesno', $opts[$names[11]]['Type']);
         $this->assertFalse(PanelDnsResellerHooks::isYes($opts[$names[11]]['Default']));
     }
