@@ -48,7 +48,7 @@ Licence status, legal version, org summary and nameservers need no scope.
 | Terminate (and the grace-period delete); PanelDNS deletes the zones itself (since 1.9.7) | `sub_clients:write` |
 | Create when the client's email already has a sub-client (duplicate-email check) | `sub_clients:read` |
 | "Login to PanelDNS" (admin + client SSO), welcome email | `sub_clients:write` |
-| Admin service tab, Resync Status, usage graphs, WHMCS Sync (ListAccounts), daily drift sync | `sub_clients:read` (+ `zones:read` for the zone names on the admin tab) |
+| Admin service tab, Resync Status, usage update (off by default), WHMCS Sync (ListAccounts), daily drift sync | `sub_clients:read` (+ `zones:read` for the zone names on the admin tab) |
 | Bulk Sync Sub-clients | `sub_clients:read` + `sub_clients:write` |
 | Addon products (extra zones) | `sub_clients:read` + `sub_clients:write` |
 | Client profile (name) sync | `sub_clients:write` |
@@ -186,6 +186,7 @@ platform provider — your clients and your own admin setup see only your brand.
    | Auto-Create Zone on Domain Order | `Yes` | Recommended — zones are created automatically when clients register domains, or a transfer completes |
    | Auto-Delete Zone on Domain Expiry | `No` | Leave off unless you are sure clients don't need the data |
    | Allow Zones for Domains Not in This Account | `No` | Off: clients can add zones only for domains Active on their own WHMCS account. Turn on only if they host domains registered elsewhere (see below) |
+   | Report Counts as Disk/Bandwidth Usage | `No` | Leave off unless you want zone and record counts in WHMCS's disk and bandwidth usage fields, which WHMCS labels MB. Skipped while Overages Billing is on for the product |
 
    **Allow Zones for Domains Not in This Account** (since 1.9.5). All your customers
    share your nameservers, which answer from the most specific zone they hold. A zone for

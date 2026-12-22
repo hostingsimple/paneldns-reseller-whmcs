@@ -4,6 +4,33 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **`UsageUpdate` had no effect (USAGE-SRV-01).** WHMCS calls it once a day per server, with
+  server details only, and expects the module to write `tblhosting`. The module looked for
+  one service's id and returned an array nothing reads. It now finds the Active and
+  Suspended services of this module on that server (stored under the current or a legacy module
+  name), reads each sub-client's summary and writes `diskusage`, `disklimit`, `bwusage`,
+  `bwlimit` and `lastupdate`. A failed reading leaves the service as it was, never 0, and does
+  not stop the rest. Calls are paced at 50 a minute, at most 150 services per server
+  per day; a larger server is covered in turn. A 429, a refused key or three connection
+  failures in a row stop the run.
+
+### Added
+
+- **Product option "Report Counts as Disk/Bandwidth Usage" (`configoption13`), off by default
+  (USAGE-OPTIN-01).** The figures are counts (zones as disk, records as bandwidth), while WHMCS
+  shows these fields as MB and bills them when a product has Overages Billing on. Nothing is
+  written, and PanelDNS is not called, until a product ticks it. A ticked product with
+  Overages Billing on is still skipped, with an Activity Log line. Untick the option before
+  turning Overages Billing on, and clear the old figures: counts already written stay in WHMCS.
+
+### Tests
+
+New `UsageUpdateTest`. Not run locally; CI runs the suite.
+
 ## [1.9.8] — 2026-11-30
 
 Two smaller fixes found while fixing 1.9.7, each checked against the PanelDNS 3.153.0 source.

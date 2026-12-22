@@ -142,12 +142,18 @@ function paneldnsreseller_ConfigOptions(): array
             'Default'     => '0',
             'Description' => 'Days to wait before permanently deleting the sub-client after a WHMCS termination. 0 = delete immediately (default). During the grace period the sub-client is suspended in PanelDNS and removed nightly once the period expires.',
         ],
-        // configoption12 — ZONE-OWN-02 (v1.9.5). Keep it last: WHMCS stores module
-        // options by position (configoptionN), so inserting above it would shift the rest.
+        // configoption12 — ZONE-OWN-02 (v1.9.5). WHMCS stores module options by position
+        // (configoptionN), so inserting above it would shift the rest.
         'Allow Zones for Domains Not in This Account' => [
             'Type'        => 'yesno',
             'Default'     => 'no',
             'Description' => 'Off (default): a customer can add a zone only for a domain that is Active on their own WHMCS account. On: any name, except one that is, contains or sits inside another customer\'s zone. A zone for a domain the customer does not own takes over its DNS once that domain points at your nameservers, so turn this on only if your customers bring domains registered elsewhere.',
+        ],
+        // configoption13 — USAGE-OPTIN-01. Keep it last: WHMCS stores options by position.
+        'Report Counts as Disk/Bandwidth Usage' => [
+            'Type'        => 'yesno',
+            'Default'     => 'no',
+            'Description' => 'Off (default): nothing is written. On: the daily usage update stores the zone count in the WHMCS disk usage field and the record count in the WHMCS bandwidth usage field. WHMCS shows both as MB, and other addons may read them as real disk and bandwidth. Services are skipped while Overages Billing is on for this product.',
         ],
     ];
 }
@@ -273,13 +279,13 @@ function paneldnsreseller_ServiceSingleSignOn(array $params): array
 }
 
 /**
- * UsageUpdate — WHMCS calls this periodically to pull resource usage
- * into its usage graphs and reporting. Returns zone count as "disk"
- * and record count as "bandwidth" — the standard pattern for DNS modules.
+ * UsageUpdate — WHMCS calls this once a day per server. Writes tblhosting for services
+ * whose product opts in (configoption13): zones as "disk", records as "bandwidth"
+ * (USAGE-SRV-01, USAGE-OPTIN-01).
  */
-function paneldnsreseller_UsageUpdate(array $params): array
+function paneldnsreseller_UsageUpdate(array $params): void
 {
-    return PanelDnsResellerService::usageUpdate($params);
+    PanelDnsResellerService::usageUpdate($params);
 }
 
 /**
