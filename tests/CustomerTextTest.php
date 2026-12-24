@@ -65,7 +65,21 @@ final class CustomerTextTest extends TestCase
             ->on('GET', '/api/v1/org/nameservers', FakeApi::json(200, ['ok' => true, 'data' => ['nameservers' => ['ns1.acme.test']]]));
     }
 
-    private static function open(string $action, array $get = [], string $status = 'Active'): array
+    /** What a page may show that is not one of our texts: the data of api(), record types and names. */
+    public const DATA = ['example.com', 'broken.com', 'ns1.acme.test', 'Google Workspace', 'Microsoft 365', 'SHA-', 'Ed25519', 'ECDSA', 'Ed448', 'RSA', 'DSA',
+        'AAAA', 'CNAME', 'ALIAS', 'MX', 'TXT', 'NS', 'SRV', 'CAA', 'HTTPS', 'NAPTR', 'PTR', 'TLSA', 'SSHFP', 'www', '1 13 2 AB', 'smtp.google.com', 'v=spf1 include:_spf.google.com ~all'];
+
+    /** LANG-01: a page as a customer with this WHMCS language gets it. */
+    public static function render(string $action, array $get, string $status, string $language): string
+    {
+        $GLOBALS['__local_api_handler'] = WhmcsLocalApi::answer(...);
+        CurrentUser::signIn(1, 7, 1);
+        $_SESSION = ['paneldns_csrf_500' => 'tok'];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        return MiniSmarty::page(self::open($action, $get, $status, $language));
+    }
+
+    private static function open(string $action, array $get = [], string $status = 'Active', string $language = ''): array
     {
         $api = self::api();
         PanelDnsResellerService::$apiFactory = fn () => $api;
@@ -73,7 +87,7 @@ final class CustomerTextTest extends TestCase
         $_REQUEST = ['customAction' => $action] + $get;
         return PanelDnsResellerService::clientArea([
             'serviceid' => 500, 'userid' => 7, 'status' => $status, 'serverhostname' => 'paneldns.test', 'serversecure' => true,
-            'clientsdetails' => ['userid' => 7], 'model' => (object) ['id' => 500, 'dedicatedip' => '42'],
+            'clientsdetails' => ['userid' => 7, 'language' => $language], 'model' => (object) ['id' => 500, 'dedicatedip' => '42'],
         ]);
     }
 
@@ -126,23 +140,12 @@ final class CustomerTextTest extends TestCase
             if ($name === 'JARGON') continue; // the list of words to keep out
             $this->assertDoesNotMatchRegularExpression(self::BRAND, (string) json_encode($name === 'MESSAGES' ? array_values($value) : $value), $name);
         }
-        foreach ([PanelDnsEmbeddedDnsManager::class, PanelDnsResellerService::class] as $class) {
-            foreach ((new \ReflectionClass($class))->getConstants() as $name => $value) {
-                if (!str_starts_with($name, 'MSG_') || $name === 'MSG_KEY_UNREADABLE') continue; // that one is for staff
-                $this->assertDoesNotMatchRegularExpression(self::BRAND, $value, "{$class}::{$name}");
+        // Every text is in lang/ (LANG-01): none may name PanelDNS, or use its words.
+        foreach (glob(self::MODULE . 'lang/*.php') as $path) {
+            foreach (include $path as $key => $text) {
+                $this->assertDoesNotMatchRegularExpression(self::BRAND, $text, basename($path) . ": {$key}");
+                $this->assertDoesNotMatchRegularExpression('/sub-?client|\borgani[sz]ation|\breseller/i', $text, basename($path) . ": {$key}");
             }
-        }
-
-        // Every sentence passed to flash()/withFlash()/an exception in the DNS pages.
-        $src = '';
-        foreach (['EmbeddedDnsManager', 'PanelDnsResellerSetupPages', 'PanelDnsResellerRecord', 'PanelDnsResellerEmailSetup'] as $file) {
-            $src .= (string) file_get_contents(self::MODULE . "lib/{$file}.php");
-        }
-        preg_match_all('/(?:->flash\(|withFlash\(|InvalidArgumentException\(|return \$no\(|\[\'problems\'\]\[\] = )(.*?);/s', $src, $m);
-        $this->assertGreaterThan(30, count($m[1]));
-        foreach ($m[1] as $call) {
-            preg_match_all('/\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)"/s', $call, $strings);
-            $this->assertDoesNotMatchRegularExpression(self::BRAND, implode(' ', $strings[1]) . implode(' ', $strings[2]), $call);
         }
 
         // The name of the login button WHMCS shows customers.
@@ -156,7 +159,7 @@ final class CustomerTextTest extends TestCase
     /** @dataProvider messageProvider */
     public function test_an_api_message_is_put_in_the_customers_words(int $status, string $api, string $shown): void
     {
-        $this->assertSame($shown, PanelDnsEmbeddedDnsManager::clientError(['status' => $status, 'error' => $api], PanelDnsResellerText::MSG_REFUSED));
+        $this->assertSame($shown, PanelDnsEmbeddedDnsManager::clientError(['status' => $status, 'error' => $api], PanelDnsResellerLang::t('refused')));
     }
 
     public static function messageProvider(): array
@@ -164,12 +167,12 @@ final class CustomerTextTest extends TestCase
         return [
             'their domains are used up'  => [422, 'Sub-client zone limit reached (5/5).', 'You have used all 5 domains in your plan. Upgrade to add more.'],
             'the reseller is full'       => [422, 'Zone limit reached (100/100). Upgrade your plan.', 'We cannot add another domain right now. Please contact support.'],
-            'a locked record'            => [422, 'This record is protected and cannot be modified.', PanelDnsResellerText::MSG_LOCKED],
-            'a frozen zone'              => [422, 'Zone is in a change freeze window.', PanelDnsResellerText::MSG_PAUSED],
+            'a locked record'            => [422, 'This record is protected and cannot be modified.', PanelDnsResellerLang::t('locked')],
+            'a frozen zone'              => [422, 'Zone is in a change freeze window.', PanelDnsResellerLang::t('paused')],
             'what they typed'            => [422, 'Record content must be a valid IPv4 address.', 'The value must be a valid IPv4 address.'],
             'an escaped value'           => [422, '&#039;x&#039; is not a valid IPv4 address.', "'x' is not a valid IPv4 address."],
-            'a missing scope'            => [403, 'Token is missing scope records:write.', PanelDnsResellerText::MSG_REFUSED],
-            'an unknown message about it' => [422, 'The PanelDNS organisation has no such thing.', PanelDnsResellerText::MSG_REFUSED],
+            'a missing scope'            => [403, 'Token is missing scope records:write.', PanelDnsResellerLang::t('refused')],
+            'an unknown message about it' => [422, 'The PanelDNS organisation has no such thing.', PanelDnsResellerLang::t('refused')],
             'not found'                  => [404, 'Not found.', 'We could not find that. It may have been deleted already.'],
         ];
     }

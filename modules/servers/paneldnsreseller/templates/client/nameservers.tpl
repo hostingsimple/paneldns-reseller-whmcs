@@ -1,12 +1,12 @@
-<div class="dnsm" id="dns-manager">
+<div class="dnsm" id="dns-manager" lang="{$dns_t.html_lang|escape}">
 <style>{$ui_css nofilter}</style>
 
     {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
-    <nav class="dnsm-nav" aria-label="DNS">
+    <nav class="dnsm-nav" aria-label="{$dns_t.nav_label|escape}">
         <ul class="nav nav-tabs">
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">Service</a></li>
-            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Domains</a></li>
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">Import</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">{$dns_t.nav_service|escape}</a></li>
+            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.nav_domains|escape}</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">{$dns_t.nav_import|escape}</a></li>
         </ul>
     </nav>
 
@@ -15,29 +15,29 @@
              role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
     {/if}
 
-    <p><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager">Back to {$zone.name|escape}</a></p>
-    <h2>Nameservers of {$zone.name|escape}</h2>
+    <p><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.back_to|replace:':name':$zone.name|escape}</a></p>
+    <h2>{$dns_t.ns_title|replace:':name':$zone.name|escape}</h2>
     {if !$zone_live}
-        <div class="alert alert-warning">This domain is not live here yet. Do not change its nameservers until it is. If this has not changed by tomorrow, contact support.</div>
+        <div class="alert alert-warning">{$dns_t.ns_not_live|escape}</div>
     {else}
-        <p>The nameservers decide which company answers for your domain. The records you set here work once your domain has these:</p>
+        <p>{$dns_t.ns_about|escape}</p>
         <ul class="dnsm-ns dnsm-mono">{foreach $new_ns as $ns}<li>{$ns|escape}</li>{/foreach}</ul>
 
         <section class="dnsm-section" aria-labelledby="dnsm-check">
-            <h3 id="dnsm-check">Does your domain point here yet?</h3>
+            <h3 id="dnsm-check">{$dns_t.ns_check_title|escape}</h3>
             {if $check}
                 <div role="status">
                 {if $check.state == 'here'}
-                    <p><strong>Yes, your domain points here.</strong> Some networks can take up to 48 hours to follow.</p>
+                    <p>{$dns_t.ns_here|escape}</p>
                 {elseif $check.state == 'partly'}
-                    <p><strong>Partly.</strong> Only some of its nameservers are ours. If you have just changed them, look again in a few hours.</p>
+                    <p>{$dns_t.ns_partly|escape}</p>
                 {elseif $check.state == 'elsewhere'}
-                    <p><strong>Not yet.</strong> If you have just changed the nameservers, this can take up to 48 hours.</p>
+                    <p>{$dns_t.ns_elsewhere|escape}</p>
                 {else}
-                    <p><strong>We could not tell.</strong> We got no answer for this domain. Try again in a few minutes.</p>
+                    <p>{$dns_t.ns_unknown|escape}</p>
                 {/if}
-                {if $check.seen|@count > 0}<p>We saw: <span class="dnsm-mono">{foreach $check.seen as $ns}{$ns|escape} {/foreach}</span></p>{/if}
-                <p class="dnsm-help">Checked {$check.when|escape}.</p>
+                {if $check.seen|@count > 0}<p>{$dns_t.ns_seen|escape} <span class="dnsm-mono">{foreach $check.seen as $ns}{$ns|escape} {/foreach}</span></p>{/if}
+                <p class="dnsm-help">{$dns_t.checked_on|replace:':when':$check.when|escape}</p>
                 </div>
             {/if}
             {if $can_look}
@@ -45,29 +45,29 @@
             <input type="hidden" name="csrf" value="{$csrf|escape}">
             {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
             <input type="hidden" name="zone_id" value="{$zone.id|escape}">
-                <button type="submit" class="btn btn-default">{if $check}Check again{else}Check now{/if}</button>
+                <button type="submit" class="btn btn-default">{if $check}{$dns_t.check_again|escape}{else}{$dns_t.check_now|escape}{/if}</button>
             </form>
             {else}
-                <p>We cannot check this right now.</p>
+                <p>{$dns_t.ns_cannot_check|escape}</p>
             {/if}
         </section>
 
         <section class="dnsm-section" aria-labelledby="dnsm-change">
-            <h3 id="dnsm-change">Change the nameservers</h3>
+            <h3 id="dnsm-change">{$dns_t.ns_change|escape}</h3>
             {if $can && $is_set}
-                <p>Your domain is already set to these nameservers. There is nothing to change.</p>
+                <p>{$dns_t.ns_is_set|escape}</p>
             {else}
                 {if $is_empty}
-                    <div class="alert alert-warning">This domain has no records here yet. If you change the nameservers now, its website and email stop working. <a class="alert-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=scan&amp;zone={$zone.id|escape}#dns-manager">Copy its records first</a>.</div>
+                    <div class="alert alert-warning">{$dns_t.ns_empty|escape} <a class="alert-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=scan&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.copy_records|escape}</a></div>
                 {else}
-                    <p>Do this last. First <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=scan&amp;zone={$zone.id|escape}#dns-manager">copy the records your domain has now</a>, so that its website and email keep working.</p>
+                    <p>{$dns_t.ns_last|escape} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=scan&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.copy_records|escape}</a></p>
                 {/if}
                 {if $can}
                     <table class="table" role="table" aria-labelledby="dnsm-change">
-                        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Now</th><th role="columnheader" scope="col">After the change</th></tr></thead>
+                        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{$dns_t.now|escape}</th><th role="columnheader" scope="col">{$dns_t.after|escape}</th></tr></thead>
                         <tbody role="rowgroup"><tr role="row">
-                            <td role="cell" data-label="Now" class="dnsm-mono">{foreach $old_ns as $ns}<div>{$ns|escape}</div>{/foreach}</td>
-                            <td role="cell" data-label="After the change" class="dnsm-mono">{foreach $new_ns as $ns}<div>{$ns|escape}</div>{/foreach}</td>
+                            <td role="cell" data-label="{$dns_t.now|escape}" class="dnsm-mono">{foreach $old_ns as $ns}<div>{$ns|escape}</div>{/foreach}</td>
+                            <td role="cell" data-label="{$dns_t.after|escape}" class="dnsm-mono">{foreach $new_ns as $ns}<div>{$ns|escape}</div>{/foreach}</td>
                         </tr></tbody>
                     </table>
                     <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-nameservers#dns-manager">
@@ -75,16 +75,16 @@
             {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
             <input type="hidden" name="zone_id" value="{$zone.id|escape}">
                         <input type="hidden" name="plan" value="{$plan|escape}">
-                        <p><strong>Check DNSSEC first.</strong> If your current DNS company has DNSSEC on, turn it off there and remove the DS record of the domain. Then wait a day. Otherwise the domain stops working for many people. We cannot see this for you.</p>
+                        <p>{$dns_t.ns_dnssec|escape}</p>
                         <label class="dnsm-check">
                             <input type="checkbox" name="ds_ok" value="1" required>
-                            <span>DNSSEC is off at my current DNS company, or was never on.</span>
+                            <span>{$dns_t.ns_dnssec_ok|escape}</span>
                         </label>
-                        <div class="dnsm-actions dnsm-submit"><button type="submit" class="btn btn-primary">Change the nameservers of {$zone.name|escape}</button></div>
+                        <div class="dnsm-actions dnsm-submit"><button type="submit" class="btn btn-primary">{$dns_t.ns_button|replace:':name':$zone.name|escape}</button></div>
                     </form>
                 {else}
                     <p>{$why|escape}</p>
-                    <p>To change them yourself, sign in at the company where you bought the domain, open its nameserver settings and replace what is there with the names above. If DNSSEC is on there, turn it off first and wait a day.</p>
+                    <p>{$dns_t.ns_by_hand|escape}</p>
                 {/if}
             {/if}
         </section>

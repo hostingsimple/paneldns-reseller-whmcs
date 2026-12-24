@@ -59,7 +59,7 @@ final class ClientErrorMessageTest extends TestCase
     private function assertGeneric(?array $flash): void
     {
         $msg = (string) ($flash['msg'] ?? '');
-        $this->assertStringContainsString(PanelDnsEmbeddedDnsManager::MSG_SERVER_ERROR, $msg);
+        $this->assertStringContainsString(PanelDnsResellerLang::t('server_error'), $msg);
         $this->assertStringNotContainsString('internal.example', $msg);
         $this->assertStringNotContainsString('10.20.0.5', $msg);
         $this->assertStringNotContainsString('/var/named', $msg);
@@ -116,7 +116,7 @@ final class ClientErrorMessageTest extends TestCase
 
         $out = (new PanelDnsEmbeddedDnsManager($api, self::SUB, ['serviceid' => 500]))->handle('zones');
 
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_SERVER_ERROR, $out['vars']['error']);
+        $this->assertSame(PanelDnsResellerLang::t('server_error'), $out['vars']['error']);
     }
 
     public function test_a_limit_is_explained_in_the_customers_words(): void
@@ -145,6 +145,6 @@ final class ClientErrorMessageTest extends TestCase
         ]);
 
         $this->assertFalse($r['success']);
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_SERVER_ERROR, $r['errorMsg']);
+        $this->assertSame(PanelDnsResellerLang::t('server_error'), $r['errorMsg']);
     }
 }

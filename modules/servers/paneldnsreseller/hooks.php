@@ -22,6 +22,7 @@ require_once __DIR__ . '/lib/PanelDnsApi.php';
 require_once __DIR__ . '/lib/DriftSync.php';
 require_once __DIR__ . '/lib/PanelDnsResellerMigration.php';
 require_once __DIR__ . '/lib/PanelDnsResellerHooks.php';
+require_once __DIR__ . '/lib/PanelDnsResellerLang.php'; // LANG-01
 
 /**
  * MODULE-NAME-01: migrate products/servers still stored under the pre-1.9.3 module names
@@ -174,13 +175,13 @@ add_hook('DailyCronJob', 1, function () {
 add_hook('ClientAreaDomainDetailsOutput', 1, function (array $vars) {
     try {
         $domain = $vars['domain'] ?? null;
-        $link   = is_object($domain)
-            ? PanelDnsResellerHooks::manageLinkForDomain((int) ($domain->userid ?? $domain->clientId ?? 0), (int) ($domain->id ?? 0))
-            : null;
+        $client = is_object($domain) ? (int) ($domain->userid ?? $domain->clientId ?? 0) : 0;
+        $link   = $client > 0 ? PanelDnsResellerHooks::manageLinkForDomain($client, (int) ($domain->id ?? 0)) : null;
         if ($link === null) return '';
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
-        return '<p><a class="btn btn-default btn-outline-primary" href="' . $e($link['url']) . '">Manage DNS for '
-            . $e($link['domain']) . '</a></p>';
+        PanelDnsResellerLang::forClient([], $client);
+        return '<p><a class="btn btn-default btn-outline-primary" href="' . $e($link['url']) . '">'
+            . $e(PanelDnsResellerLang::t('manage_dns_for', ['name' => $link['domain']])) . '</a></p>';
     } catch (\Throwable $e) {
         logActivity('PanelDNS domain page hook error (' . get_class($e) . ')');
         return '';
@@ -203,7 +204,8 @@ add_hook('ClientAreaPrimarySidebar', 1, function ($sidebar) {
             ? PanelDnsResellerHooks::manageLinkForDomain((int) $client->id, (int) $id)
             : null;
         if ($link === null) return;
-        $panel->addChild('Manage DNS')->setLabel('Manage DNS')->setUri($link['url'])->setOrder(100);
+        PanelDnsResellerLang::forClient([], (int) $client->id);
+        $panel->addChild('Manage DNS')->setLabel(PanelDnsResellerLang::t('manage_dns'))->setUri($link['url'])->setOrder(100);
     } catch (\Throwable $e) {
         logActivity('PanelDNS domain menu hook error (' . get_class($e) . ')');
     }

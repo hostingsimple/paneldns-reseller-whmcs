@@ -36,7 +36,7 @@ final class TemplateAttributeEscapingTest extends TestCase
         $form = ['record_id' => 5, 'name' => $h, 'type' => 'A', 'type_fixed' => false, 'content' => $h, 'ttl' => $h, 'priority' => $h, 'note' => $h, 'raw' => $h, 'parts' => [], 'is_guided' => false];
         $find = ['dns_search' => $h, 'show_search' => true, 'pager' => ['page' => 2, 'pages' => 3, 'prev' => 1, 'next' => 3]];
         $field = ['name' => $h, 'label' => $h, 'help' => $h, 'value' => $h];
-        $look = $find + ['kind' => $h, 'kinds' => [$h], 'found' => 1, 'show_notes' => true, 'labels' => PanelDnsResellerText::VALUE_LABELS, 'names' => PanelDnsResellerText::NAME_EXAMPLES,
+        $look = $find + ['kind' => $h, 'kinds' => [$h], 'found' => 1, 'show_notes' => true, 'labels' => PanelDnsResellerText::valueLabels(), 'names' => PanelDnsResellerText::NAME_EXAMPLES,
             'ns_check' => null, 'guided' => [['type' => $h, 'on' => true, 'raw' => $h, 'example' => $h, 'fields' => [$field + ['options' => []], $field + ['options' => [['value' => $h, 'label' => $h, 'selected' => true]]]]]]];
         $page = ['service_id' => 500, 'flash' => ['type' => 'error', 'msg' => $h], 'csrf' => $h, 'token' => $h, 'ui_css' => '', 'ui_js' => ''];
         $limits = ['zones_total' => 1, 'zones_limit' => 5, 'at_limit' => false, 'available' => [$h]];
@@ -54,7 +54,7 @@ final class TemplateAttributeEscapingTest extends TestCase
                 'plan' => $h, 'is_empty' => false, 'can_look' => false, 'check' => null]],
             'zone-records'  => ['zone-records', $page + $look + [
                 'zone' => $zone, 'zone_live' => true, 'records' => [$record, ['lock' => $h] + $record], 'records_total' => 2, 'records_limit' => 100,
-                'error' => null, 'form' => $form, 'types' => PanelDnsResellerText::RECORD_TYPES, 'examples' => PanelDnsResellerText::RECORD_EXAMPLES,
+                'error' => null, 'form' => $form, 'types' => PanelDnsResellerText::recordTypes(), 'examples' => PanelDnsResellerText::RECORD_EXAMPLES,
                 'nameservers' => [$h], 'dnssec' => ['enabled' => true, 'ds_records' => [$h], 'last_synced' => $h, 'disable_pending' => false],
             ]],
             'a kept type'   => ['zone-records', $page + $look + [

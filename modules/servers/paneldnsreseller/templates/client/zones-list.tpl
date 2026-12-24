@@ -1,12 +1,12 @@
-<div class="dnsm" id="dns-manager">
+<div class="dnsm" id="dns-manager" lang="{$dns_t.html_lang|escape}">
 <style>{$ui_css nofilter}</style>
 
     {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
-    <nav class="dnsm-nav" aria-label="DNS">
+    <nav class="dnsm-nav" aria-label="{$dns_t.nav_label|escape}">
         <ul class="nav nav-tabs">
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">Service</a></li>
-            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Domains</a></li>
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">Import</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">{$dns_t.nav_service|escape}</a></li>
+            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.nav_domains|escape}</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">{$dns_t.nav_import|escape}</a></li>
         </ul>
     </nav>
 
@@ -16,23 +16,23 @@
     {/if}
 
     <div class="dnsm-head">
-        <h2>Your domains</h2>
+        <h2>{$dns_t.your_domains|escape}</h2>
         {if !$error && !$at_limit}
-            <a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-create#dns-manager">Add a domain</a>
+            <a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-create#dns-manager">{$dns_t.add_domain|escape}</a>
         {/if}
     </div>
 
     {if $error}
         <div class="alert alert-danger" role="alert">
             <p>{$error|escape}</p>
-            <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Try again</a>
+            <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.try_again|escape}</a>
         </div>
     {else}
         {if $zones_limit > 0}
-            <p>{$zones_total|escape} of {$zones_limit|escape} domains used.</p>
+            <p>{$dns_t.domains_used_of|replace:':used':$zones_total|replace:':limit':$zones_limit|escape}</p>
         {/if}
         {if $at_limit}
-            <div class="alert alert-info">You've used all {$zones_limit|escape} domains in your plan. {if isset($packagesupgrade) && $packagesupgrade}<a class="alert-link" href="upgrade.php?type=package&amp;id={$service_id|escape}">Upgrade to add more</a>.{else}Contact us if you need more.{/if}</div>
+            <div class="alert alert-info">{$dns_t.limit_reached|replace:':limit':$zones_limit|escape} {if isset($packagesupgrade) && $packagesupgrade}<a class="alert-link" href="upgrade.php?type=package&amp;id={$service_id|escape}">{$dns_t.upgrade|escape}</a>{else}{$dns_t.limit_contact|escape}{/if}</div>
         {/if}
 
         {* SEARCH-01: a plain GET form, so it works without JavaScript. *}
@@ -42,46 +42,46 @@
                 <input type="hidden" name="id" value="{$service_id|escape}">
                 <input type="hidden" name="customAction" value="zones">
                 <div class="dnsm-search-text">
-                    <label for="dnsm-q">Find a domain</label>
+                    <label for="dnsm-q">{$dns_t.find_domain|escape}</label>
                     <input type="search" class="form-control" id="dnsm-q" name="dnsq" value="{$dns_search|escape}" maxlength="100" autocapitalize="none" spellcheck="false">
                 </div>
-                <button type="submit" class="btn btn-default">Search</button>
+                <button type="submit" class="btn btn-default">{$dns_t.search|escape}</button>
             </form>
             {if $dns_search}
-                <p role="status">{if $zones_total == 1}1 domain found.{else}{$zones_total|escape} domains found.{/if} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Show all</a></p>
+                <p role="status">{if $zones_total == 1}{$dns_t.one_domain_found|escape}{else}{$dns_t.domains_found|replace:':count':$zones_total|escape}{/if} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.show_all|escape}</a></p>
             {/if}
         {/if}
 
         {if $zones|@count == 0}
-            <p>{if $dns_search}Check the spelling, or search for a part of the name.{elseif $pager.page > 1}There are no domains on this page.{else}No domains here yet. Add one to control where its website and email point.{/if}</p>
+            <p>{if $dns_search}{$dns_t.search_no_domains|escape}{elseif $pager.page > 1}{$dns_t.page_no_domains|escape}{else}{$dns_t.no_domains|escape}{/if}</p>
         {else}
-            <table class="table" role="table" aria-label="Your domains">
+            <table class="table" role="table" aria-label="{$dns_t.your_domains|escape}">
                 <thead role="rowgroup">
                     <tr role="row">
-                        <th role="columnheader" scope="col">Domain</th>
-                        <th role="columnheader" scope="col">Status</th>
-                        <th role="columnheader" scope="col">Last checked</th>
-                        <th role="columnheader" scope="col" class="dnsm-actions-cell">Actions</th>
+                        <th role="columnheader" scope="col">{$dns_t.domain|escape}</th>
+                        <th role="columnheader" scope="col">{$dns_t.status|escape}</th>
+                        <th role="columnheader" scope="col">{$dns_t.last_checked|escape}</th>
+                        <th role="columnheader" scope="col" class="dnsm-actions-cell">{$dns_t.actions|escape}</th>
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
                 {foreach $zones as $zone}
                     <tr role="row">
-                        <td role="cell" data-label="Domain">
+                        <td role="cell" data-label="{$dns_t.domain|escape}">
                             <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager"><strong>{$zone.name|escape}</strong></a>
                         </td>
-                        <td role="cell" data-label="Status">
+                        <td role="cell" data-label="{$dns_t.status|escape}">
                             {if !$zone.live}
-                                Not live yet<div class="dnsm-help">It is saved, but does not work yet. If this has not changed by tomorrow, contact support.</div>
+                                {$dns_t.not_live|escape}<div class="dnsm-help">{$dns_t.not_live_help|escape}</div>
                             {else}
                                 {$zone.state.label|escape}{if $zone.state.help}<div class="dnsm-help">{$zone.state.help|escape}</div>{/if}
                             {/if}
                         </td>
-                        <td role="cell" data-label="Last checked">{if $zone.last_checked}{$zone.last_checked|escape}{else}Not yet{/if}</td>
+                        <td role="cell" data-label="{$dns_t.last_checked|escape}">{if $zone.last_checked}{$zone.last_checked|escape}{else}{$dns_t.not_yet|escape}{/if}</td>
                         <td role="cell" class="dnsm-actions-cell">
                             <div class="dnsm-actions">
-                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager" aria-label="Manage {$zone.name|escape}">Manage</a>
-                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-delete&amp;zone={$zone.id|escape}#dns-manager" aria-label="Delete {$zone.name|escape}">Delete</a>
+                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager" aria-label="{$dns_t.manage_name|replace:':name':$zone.name|escape}">{$dns_t.manage|escape}</a>
+                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-delete&amp;zone={$zone.id|escape}#dns-manager" aria-label="{$dns_t.delete_name|replace:':name':$zone.name|escape}">{$dns_t.delete|escape}</a>
                             </div>
                         </td>
                     </tr>
@@ -90,17 +90,17 @@
             </table>
         {/if}
         {if $pager.pages > 1}
-            <nav class="dnsm-pager" aria-label="Pages of domains">
-                {if $pager.prev}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.prev|escape}#dns-manager">Previous</a>{/if}
-                <span>Page {$pager.page|escape} of {$pager.pages|escape}</span>
-                {if $pager.next}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.next|escape}#dns-manager">Next</a>{/if}
+            <nav class="dnsm-pager" aria-label="{$dns_t.domain_pages|escape}">
+                {if $pager.prev}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.prev|escape}#dns-manager">{$dns_t.previous|escape}</a>{/if}
+                <span>{$dns_t.page_of|replace:':pages':$pager.pages|replace:':page':$pager.page|escape}</span>
+                {if $pager.next}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.next|escape}#dns-manager">{$dns_t.next|escape}</a>{/if}
             </nav>
         {/if}
 
         {if !$at_limit && $available|@count > 0}
             <section class="dnsm-section" aria-labelledby="dnsm-available">
-                <h3 id="dnsm-available">Your other domains</h3>
-                <p>These are on your account but not set up here yet.</p>
+                <h3 id="dnsm-available">{$dns_t.other_domains|escape}</h3>
+                <p>{$dns_t.other_domains_help|escape}</p>
                 <ul class="dnsm-list">
                 {foreach $available as $domain}
                     <li>
@@ -109,7 +109,7 @@
                             <input type="hidden" name="csrf" value="{$csrf|escape}">
                             {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
                             <input type="hidden" name="name" value="{$domain|escape}">
-                            <button type="submit" class="btn btn-default btn-sm" aria-label="Add {$domain|escape}">Add</button>
+                            <button type="submit" class="btn btn-default btn-sm" aria-label="{$dns_t.add_name|replace:':name':$domain|escape}">{$dns_t.add|escape}</button>
                         </form>
                     </li>
                 {/foreach}

@@ -298,7 +298,7 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $r = PanelDnsResellerService::clientSso($params);
         $this->assertFalse($r['success']);
-        $this->assertSame(PanelDnsResellerService::MSG_NOT_READY, $r['errorMsg']);
+        $this->assertSame(PanelDnsResellerLang::t('not_ready'), $r['errorMsg']);
         $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/99/sso-token'));
 
         // With a Dedicated IP set, that wins and the custom field is ignored.
@@ -445,7 +445,7 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $r = PanelDnsResellerService::clientSso($params);
         $this->assertFalse($r['success']);
-        $this->assertSame(PanelDnsResellerService::MSG_LOGIN_FAILED, $r['errorMsg']);
+        $this->assertSame(PanelDnsResellerLang::t('login_failed'), $r['errorMsg']);
     }
 
     public function test_welcome_email_passes_customvars_as_an_array(): void

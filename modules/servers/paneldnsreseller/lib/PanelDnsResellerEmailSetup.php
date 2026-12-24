@@ -81,12 +81,12 @@ final class PanelDnsResellerEmailSetup
         $locked = array_filter($others, static fn (array $r) => $r['locked']);
         $delete = [];
         if ($locked !== []) {
-            $plan['problems'][] = 'Your current email server is set by a locked record. Contact support to change it.';
+            $plan['problems'][] = PanelDnsResellerLang::t('email_mx_locked');
         } else {
             if ($right === []) {
                 $change('add', ['name' => '@', 'type' => 'MX'] + $want);
             } else {
-                $plan['already'][] = 'Email already goes to ' . self::SERVICES[$service]['label'] . '.';
+                $plan['already'][] = PanelDnsResellerLang::t('email_mx_ok', ['service' => self::SERVICES[$service]['label']]);
             }
             $delete = $others; // after the new one is there, so email always has a server
         }
@@ -95,19 +95,18 @@ final class PanelDnsResellerEmailSetup
         $include = self::SERVICES[$service]['include'];
         $spf     = array_values(array_filter($at('@'), static fn (array $r) => PanelDnsResellerRecord::isSpf($r['type'], $r['content'])));
         if (count($spf) > 1 || ($spf !== [] && $spf[0]['type'] !== 'TXT')) {
-            $plan['problems'][] = 'This domain has more than one SPF record, or an old kind of it, and only one is allowed.'
-                . ' Delete the ones you do not need, then come back. We leave them as they are.';
+            $plan['problems'][] = PanelDnsResellerLang::t('email_spf_many');
         } elseif ($spf === []) {
             $change('add', ['name' => '@', 'type' => 'TXT', 'content' => self::SERVICES[$service]['spf']]);
         } else {
             $old    = PanelDnsResellerRecord::txt($spf[0]['content']);
             $merged = self::mergeSpf($old, $include);
             if ($merged === $old) {
-                $plan['already'][] = self::SERVICES[$service]['label'] . ' may already send email for this domain (SPF).';
+                $plan['already'][] = PanelDnsResellerLang::t('email_spf_ok', ['service' => self::SERVICES[$service]['label']]);
             } elseif ($spf[0]['locked']) {
-                $plan['problems'][] = 'Your SPF record is locked. Contact support to have ' . $include . ' added to it.';
+                $plan['problems'][] = PanelDnsResellerLang::t('email_spf_locked', ['value' => $include]);
             } elseif ($merged === null) {
-                $plan['problems'][] = 'Your SPF record already names as many senders as is allowed. Take out one you no longer use, then come back.';
+                $plan['problems'][] = PanelDnsResellerLang::t('email_spf_full');
             } else {
                 $change('change', ['content' => $merged] + $spf[0], $old);
             }
@@ -121,9 +120,9 @@ final class PanelDnsResellerEmailSetup
             $have   = $at('autodiscover');
             $first  = $have[0] ?? null;
             if (count($have) === 1 && $first['type'] === 'CNAME' && $host($first) === $target) {
-                $plan['already'][] = 'Outlook can already find its settings.';
+                $plan['already'][] = PanelDnsResellerLang::t('email_outlook_ok');
             } elseif (array_filter($have, static fn (array $r) => $r['locked']) !== []) {
-                $plan['problems'][] = 'The record for autodiscover is locked. Contact support to change it.';
+                $plan['problems'][] = PanelDnsResellerLang::t('email_outlook_locked');
             } else {
                 foreach ($have as $r) $change('delete', $r); // a CNAME cannot share its name
                 $change('add', ['name' => 'autodiscover', 'type' => 'CNAME', 'content' => $target]);

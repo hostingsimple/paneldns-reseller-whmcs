@@ -106,7 +106,7 @@ final class ClientAreaPermissionTest extends TestCase
     private function assertRefused(array $out): void
     {
         $this->assertSame('templates/client/overview', $out['templatefile']);
-        $this->assertSame(PanelDnsResellerService::MSG_NO_PERMISSION, $out['vars']['paneldns_notice']);
+        $this->assertSame(PanelDnsResellerLang::t('no_permission'), $out['vars']['paneldns_notice']);
         $this->assertFalse($out['vars']['paneldns_can_manage']);
     }
 

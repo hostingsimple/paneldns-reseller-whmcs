@@ -21,6 +21,7 @@ require_once __DIR__ . '/LicenceCheck.php';
 require_once __DIR__ . '/WelcomeMail.php';
 require_once __DIR__ . '/DriftSync.php'; // RESYNC-01
 require_once __DIR__ . '/PanelDnsResellerHooks.php'; // grace-marker helpers
+require_once __DIR__ . '/PanelDnsResellerLang.php';
 require_once __DIR__ . '/PanelDnsResellerText.php';
 require_once __DIR__ . '/EmbeddedDnsManager.php';
 
@@ -984,16 +985,18 @@ class PanelDnsResellerService
      */
     public static function clientSso(array $params): array
     {
+        // LANG-01: staff use this button too; they read English.
+        if (PanelDnsResellerLang::inClientArea()) PanelDnsResellerLang::forClient($params, (int) ($params['userid'] ?? 0));
         try {
             $svc = new self($params);
             $id  = $svc->subClientId();
             if (!$id) {
-                return ['success' => false, 'errorMsg' => self::MSG_NOT_READY];
+                return ['success' => false, 'errorMsg' => PanelDnsResellerLang::t('not_ready')];
             }
             $resp = $svc->api->mintSubClientSsoToken($id);
             if (!$resp['ok'] || empty($resp['data']['login_url'])) {
                 // ERR-LEAK-01 (v1.9.6): the client sees this; no 0/5xx detail.
-                return ['success' => false, 'errorMsg' => PanelDnsEmbeddedDnsManager::clientError($resp, self::MSG_LOGIN_FAILED, 'clientSso')];
+                return ['success' => false, 'errorMsg' => PanelDnsEmbeddedDnsManager::clientError($resp, PanelDnsResellerLang::t('login_failed'), 'clientSso')];
             }
             // SSO-REDIRECT-01 (v1.9.3): WHMCS reads the target from 'redirectTo'
             // (developers.whmcs.com/provisioning-modules/single-sign-on/). Up to 1.9.2 this
@@ -1004,14 +1007,26 @@ class PanelDnsResellerService
             if (function_exists('logModuleCall')) {
                 logModuleCall(self::MODULE, 'error:clientSso', [], get_class($e) . ': ' . $e->getMessage(), '');
             }
-            return ['success' => false, 'errorMsg' => self::MSG_LOGIN_FAILED];
+            return ['success' => false, 'errorMsg' => PanelDnsResellerLang::t('login_failed')];
         }
     }
 
-    /** What the customer reads (CLIENT-TEXT-01). */
-    const MSG_NOT_READY    = "We're still setting this up. If it isn't ready soon, contact support.";
-    const MSG_LOGIN_FAILED = 'We could not open the DNS control panel right now. Please try again in a few minutes.';
-    const MSG_LOAD_FAILED  = "We can't load your DNS details right now. Please try again in a few minutes.";
+    /**
+     * LANG-01: a button text that WHMCS shows beside its own. In the client area it is
+     * in the language of the signed-in client; for staff it is English.
+     */
+    public static function buttonText(string $key): string
+    {
+        try {
+            if (PanelDnsResellerLang::inClientArea() && class_exists('\\WHMCS\\Authentication\\CurrentUser')) {
+                $client = (new \WHMCS\Authentication\CurrentUser())->client();
+                if ($client) PanelDnsResellerLang::forClient([], (int) $client->id);
+            }
+        } catch (\Throwable $e) {
+            // English
+        }
+        return PanelDnsResellerLang::t($key);
+    }
 
     /**
      * USAGE-SRV-01: UsageUpdate for one WHMCS server.
@@ -1775,9 +1790,6 @@ class PanelDnsResellerService
      */
     const MANAGE_PERMISSION = 'productsso';
 
-    const MSG_NO_PERMISSION = 'Your user account does not have permission to manage DNS for this service.'
-        . ' The account owner can allow it under User Management, with the permission "Perform Single Sign-On".';
-
     /**
      * WHMCS-PERM-01 (v1.9.6): may the signed-in WHMCS user manage this service's DNS?
      *
@@ -1881,8 +1893,9 @@ class PanelDnsResellerService
      */
     public static function clientArea(array $params): array
     {
+        PanelDnsResellerLang::forClient($params, (int) ($params['userid'] ?? 0)); // LANG-01
         $page = self::clientAreaPage($params);
-        $vars = (array) ($page['vars'] ?? []) + ['serviceid' => (int) ($params['serviceid'] ?? 0)];
+        $vars = (array) ($page['vars'] ?? []) + ['dns_t' => PanelDnsResellerLang::all(), 'serviceid' => (int) ($params['serviceid'] ?? 0)];
         if ($page['templatefile'] === 'templates/client/overview') {
             $vars += array_fill_keys([
                 'paneldns_sub_client_id', 'paneldns_can_manage', 'paneldns_manage_reason', 'paneldns_notice',
@@ -1924,7 +1937,7 @@ class PanelDnsResellerService
             }
             return [
                 'templatefile' => 'templates/client/overview',
-                'vars' => ['paneldns_error' => self::MSG_LOAD_FAILED, 'paneldns_nameservers' => []],
+                'vars' => ['paneldns_error' => PanelDnsResellerLang::t('load_failed'), 'paneldns_nameservers' => []],
             ];
         }
 
@@ -1943,18 +1956,17 @@ class PanelDnsResellerService
         $reason    = null;
         if (!$active) {
             $reason = match ($serviceStatus) {
-                'Suspended' => 'This service is suspended, so you cannot change your DNS right now.',
-                'Pending'   => self::MSG_NOT_READY,
-                default     => 'DNS management is not available while this service is '
-                    . ($serviceStatus !== '' ? $serviceStatus : 'not active') . '.',
+                'Suspended' => PanelDnsResellerLang::t('service_suspended'),
+                'Pending'   => PanelDnsResellerLang::t('not_ready'),
+                default     => PanelDnsResellerLang::t('service_inactive'),
             };
         } elseif (!$mayManage) {
-            $reason = 'DNS management is not available to your user account for this service.';
+            $reason = PanelDnsResellerLang::t('user_may_not');
         }
 
         $notice = null;
         if (!$mayManage && ($action === 'sso' || in_array($action, self::EMBEDDED_ACTIONS, true))) {
-            $notice = $active ? self::MSG_NO_PERMISSION : $reason;
+            $notice = $active ? PanelDnsResellerLang::t('no_permission') : $reason;
             $action = '';
         }
 
@@ -1975,7 +1987,7 @@ class PanelDnsResellerService
             return [
                 'templatefile' => 'templates/client/overview',
                 'vars'         => [
-                    'paneldns_error'       => self::MSG_LOGIN_FAILED,
+                    'paneldns_error'       => PanelDnsResellerLang::t('login_failed'),
                     'paneldns_nameservers' => [],
                 ],
             ];
@@ -1986,7 +1998,7 @@ class PanelDnsResellerService
             if (!$subClientId) {
                 return [
                     'templatefile' => 'templates/client/overview',
-                    'vars' => ['paneldns_error' => self::MSG_NOT_READY, 'paneldns_nameservers' => []],
+                    'vars' => ['paneldns_error' => PanelDnsResellerLang::t('not_ready'), 'paneldns_nameservers' => []],
                 ];
             }
             $mgr = new PanelDnsEmbeddedDnsManager($svc->api, $subClientId, $params);
@@ -2026,8 +2038,8 @@ class PanelDnsResellerService
                 }
                 // Clients see a generic line; the detail is in the module log.
                 $vars['paneldns_error'] = (int) $resp['status'] === 429
-                    ? PanelDnsResellerText::MSG_BUSY
-                    : self::MSG_LOAD_FAILED;
+                    ? PanelDnsResellerLang::t('busy')
+                    : PanelDnsResellerLang::t('load_failed');
                 $vars['paneldns_nameservers'] = $svc->resolveNameservers();
                 return ['templatefile' => 'templates/client/overview', 'vars' => $vars];
             }
@@ -2040,8 +2052,7 @@ class PanelDnsResellerService
             foreach ($zonesResp['data'] as $z) {
                 $zStatus = (string) ($z['status'] ?? 'active');
                 if ($zStatus !== 'active') {
-                    $troubled[] = ['name' => (string) ($z['name'] ?? ''), 'status' => $zStatus]
-                        + PanelDnsResellerText::zoneStatus($zStatus);
+                    $troubled[] = ['name' => (string) ($z['name'] ?? ''), 'status' => $zStatus];
                 }
             }
             $data['zones_health'] = $troubled ?: null;
@@ -2052,7 +2063,10 @@ class PanelDnsResellerService
         $vars['paneldns_status']       = $data['sub_client']['status'] ?? 'unknown';
         $vars['paneldns_usage']        = $data['usage'] ?? null;
         $vars['paneldns_limits']       = $data['limits'] ?? null;
-        $vars['paneldns_zones_health'] = $data['zones_health'] ?? null;
+        // LANG-01: the texts are added after the cache, which users of any language share.
+        $vars['paneldns_zones_health'] = is_array($data['zones_health'] ?? null)
+            ? array_map(static fn (array $z): array => $z + PanelDnsResellerText::zoneStatus((string) $z['status']), $data['zones_health'])
+            : null;
         // NS-01: always show nameservers so clients know where to point their domains.
         $vars['paneldns_nameservers']  = $svc->resolveNameservers();
 

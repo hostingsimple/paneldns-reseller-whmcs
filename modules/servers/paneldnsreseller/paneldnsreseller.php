@@ -60,7 +60,7 @@ function paneldnsreseller_MetaData(): array
         'AdminSingleSignOnLabel'                   => 'Open PanelDNS',
         // The button on the service page, for the customer and for staff. CLIENT-TEXT-01
         // (v1.10.0): customers buy from the reseller, so it does not name PanelDNS.
-        'ServiceSingleSignOnLabel'                 => 'Open DNS control panel',
+        'ServiceSingleSignOnLabel'                 => PanelDnsResellerService::buttonText('open_portal'),
         'ListAccountsUniqueIdentifierDisplayName'  => 'PanelDNS Sub-client ID',
         // SYNC-ID-01 (v1.10.0): Server Sync compares 'domain', 'username' or
         // 'customfield.x' only (https://developers.whmcs.com/provisioning-modules/meta-data-params/).
@@ -323,7 +323,7 @@ function paneldnsreseller_CustomActions(array $params)
     if ($serviceId > 0) {
         $actions->add(\WHMCS\Module\Server\CustomAction::factory(
             'managedns',
-            'Manage DNS',
+            PanelDnsResellerService::buttonText('manage_dns'),
             static fn (): array => [
                 'success'    => true,
                 'redirectTo' => PanelDnsEmbeddedDnsManager::absolutePageUrl($serviceId, 'zones'),

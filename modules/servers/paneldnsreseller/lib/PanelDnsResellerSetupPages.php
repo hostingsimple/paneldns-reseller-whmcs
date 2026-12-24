@@ -69,25 +69,25 @@ trait PanelDnsResellerSetupPages
             $type    = strtoupper((string) ($r['type'] ?? ''));
             $content = (string) ($r['content'] ?? '');
             if ($type === $row['type'] && PanelDnsResellerRecord::comparable($type, $content) === PanelDnsResellerRecord::comparable($type, $row['content'])) {
-                return ['state' => 'have', 'why' => 'Already here.'];
+                return ['state' => 'have', 'why' => self::t('scan_have')];
             }
             if ($type === 'CNAME' || $row['type'] === 'CNAME') {
-                $state = ['state' => 'no', 'why' => "This name has another record here ({$type} {$content}). Delete that one first if you want this one."];
+                $state = ['state' => 'no', 'why' => self::t('scan_other', ['record' => "{$type} {$content}"])];
             } elseif ($isSpf && PanelDnsResellerRecord::isSpf($type, $content)) {
-                $state = ['state' => 'no', 'why' => 'There is an SPF record here already, and only one is allowed.'];
+                $state = ['state' => 'no', 'why' => self::t('scan_spf')];
             } elseif ($isDmarc && PanelDnsResellerRecord::isDmarc($type, $content)) {
-                $state = ['state' => 'no', 'why' => 'There is a DMARC record here already, and only one is allowed.'];
+                $state = ['state' => 'no', 'why' => self::t('scan_dmarc')];
             } elseif ($state['state'] === 'new' && $type === $row['type'] && in_array($type, ['A', 'AAAA', 'MX', 'ALIAS'], true)) {
-                $state = ['state' => 'differs', 'why' => "Here it is {$content} now. Tick this only if you want both."];
+                $state = ['state' => 'differs', 'why' => self::t('scan_differs', ['value' => $content])];
             } elseif ($state['state'] === 'new' && $type === 'ALIAS' && in_array($row['type'], ['A', 'AAAA'], true)) {
-                $state = ['state' => 'no', 'why' => 'This name has an ALIAS record here. Delete that one first if you want this one.'];
+                $state = ['state' => 'no', 'why' => self::t('scan_alias')];
             }
         }
         if ($state['state'] === 'no') return $state;
         try {
             PanelDnsResellerRecord::payload($row);
         } catch (\InvalidArgumentException $e) {
-            return ['state' => 'no', 'why' => 'This one cannot be copied. ' . $e->getMessage()];
+            return ['state' => 'no', 'why' => self::t('scan_refused') . ' ' . $e->getMessage()];
         }
         return $state;
     }
@@ -96,7 +96,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId ??= (int) ($_GET['zone'] ?? 0);
         $zone = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $scan = $this->lastScan($zoneId);
         $rows = [];
@@ -104,7 +104,7 @@ trait PanelDnsResellerSetupPages
         if ($scan !== null) {
             $records = $this->zoneRecords($zoneId);
             if ($records === null) {
-                return $this->withFlash('error', PanelDnsResellerService::MSG_LOAD_FAILED, $this->renderRecords($zoneId));
+                return $this->withFlash('error', self::t('load_failed'), $this->renderRecords($zoneId));
             }
             $name = (string) ($zone['name'] ?? '');
             foreach ($scan['rows'] as $row) {
@@ -130,7 +130,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         $zone   = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $key  = 'paneldns-scan:' . $this->api->identityHash() . ':' . $zoneId;
         $scan = self::cached($key);
@@ -153,21 +153,21 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         $zone   = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $scan  = $this->lastScan($zoneId);
         $known = [];
         foreach ($scan['rows'] ?? [] as $row) $known[self::rowId($row)] = $row;
         $pick = array_values(array_unique(array_map(static fn ($v) => is_string($v) ? $v : '', is_array($_POST['pick'] ?? null) ? $_POST['pick'] : [])));
         if ($scan === null || array_diff($pick, array_keys($known)) !== []) {
-            return $this->withFlash('warning', 'This list is out of date. Look the records up again. Nothing was added.', $this->renderScan($zoneId));
+            return $this->withFlash('warning', self::t('scan_old'), $this->renderScan($zoneId));
         }
         if ($pick === []) {
-            return $this->withFlash('error', 'Tick the records you want to add.', $this->renderScan($zoneId));
+            return $this->withFlash('error', self::t('scan_tick'), $this->renderScan($zoneId));
         }
         $records = $this->zoneRecords($zoneId);
         if ($records === null) {
-            return $this->withFlash('error', 'Nothing was added. ' . self::MSG_SERVER_ERROR, $this->renderScan($zoneId));
+            return $this->withFlash('error', self::t('nothing_added') . ' ' . self::t('server_error'), $this->renderScan($zoneId));
         }
 
         $name    = (string) ($zone['name'] ?? '');
@@ -204,17 +204,17 @@ trait PanelDnsResellerSetupPages
             $this->rotateCsrf();
             PanelDnsResellerService::forgetSubClientSummary($this->subClientId);
         }
-        $done = ($added === 1 ? '1 record was added.' : $added . ' records were added.')
-            . ($waiting > 0 ? ' ' . $waiting . ' sent for approval.' : '');
+        $done = ($added === 1 ? self::t('one_added') : self::t('many_added', ['count' => $added]))
+            . ($waiting > 0 ? ' ' . self::t('some_waiting', ['count' => $waiting]) : '');
         if ($refused !== [] || $left > 0) {
-            $msg = $done . ($left > 0 ? ' ' . $left . ' not tried yet.' : '')
-                . ($refused !== [] ? ' Not added: ' . implode(' ', array_slice($refused, 0, 3)) . (count($refused) > 3 ? ' And ' . (count($refused) - 3) . ' more.' : '') : '');
+            $msg = $done . ($left > 0 ? ' ' . self::t('not_tried', ['count' => $left]) : '')
+                . ($refused !== [] ? ' ' . self::t('not_added') . ' ' . implode(' ', array_slice($refused, 0, 3)) . (count($refused) > 3 ? ' ' . self::t('and_more', ['count' => count($refused) - 3]) : '') : '');
             return $this->withFlash($added + $waiting > 0 ? 'warning' : 'error', $msg, $this->renderScan($zoneId));
         }
         if ($waiting > 0) {
-            $this->flash('info', $done . ' They appear here once they have been approved.');
+            $this->flash('info', $done . ' ' . self::t('scan_waiting'));
         } else {
-            $this->flash('success', $done . ' Check the list. When it is complete, change the nameservers.');
+            $this->flash('success', $done . ' ' . self::t('scan_done'));
         }
         return $this->redirectTo('records', $zoneId);
     }
@@ -232,7 +232,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId ??= (int) ($_GET['zone'] ?? 0);
         $zone = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $in   ??= array_filter(['mail' => $_GET['dnsmail'] ?? null, 'mx' => $_GET['dnsmx'] ?? null], 'is_string');
         $mail   = isset(PanelDnsResellerEmailSetup::SERVICES[$in['mail'] ?? '']) ? $in['mail'] : '';
@@ -243,12 +243,12 @@ trait PanelDnsResellerSetupPages
         if ($mail === 'google' || $host !== null) {
             $records = $this->zoneRecords($zoneId);
             if ($records === null) {
-                $error = PanelDnsResellerService::MSG_LOAD_FAILED;
+                $error = self::t('load_failed');
             } else {
                 $plan = PanelDnsResellerEmailSetup::plan($mail, (string) $host, $records, (string) ($zone['name'] ?? ''));
             }
         } elseif ($mail === 'microsoft' && $typed !== '') {
-            $error = 'That is not a Microsoft 365 mail server name. It ends in mail.protection.outlook.com or mx.microsoft.';
+            $error = self::t('email_bad_mx');
         }
         return $this->page('email-setup', [
             'zone'     => $zone,
@@ -265,7 +265,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         $zone   = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $in   = self::postedEmail();
         $mail = $in['mail'] ?? '';
@@ -273,16 +273,16 @@ trait PanelDnsResellerSetupPages
         if (!isset(PanelDnsResellerEmailSetup::SERVICES[$mail]) || $host === null) return $this->renderEmail($zoneId, $in);
 
         $records = $this->zoneRecords($zoneId);
-        if ($records === null) return $this->withFlash('error', 'Nothing was changed. ' . self::MSG_SERVER_ERROR, $this->renderEmail($zoneId, $in));
+        if ($records === null) return $this->withFlash('error', self::t('nothing_changed') . ' ' . self::t('server_error'), $this->renderEmail($zoneId, $in));
         $plan = PanelDnsResellerEmailSetup::plan($mail, $host, $records, (string) ($zone['name'] ?? ''));
 
         if ($plan['changes'] === []) return $this->renderEmail($zoneId, $in);
         // Only what was shown: the records may have changed since.
         if (!hash_equals($plan['hash'], (string) self::typed('plan'))) {
-            return $this->withFlash('warning', 'Your records have changed since this page was opened. Look at the list again. Nothing was changed.', $this->renderEmail($zoneId, $in));
+            return $this->withFlash('warning', self::t('email_old'), $this->renderEmail($zoneId, $in));
         }
         if ($plan['replaces'] && (string) ($_POST['replace_ok'] ?? '') !== '1') {
-            return $this->withFlash('error', 'Tick the box to confirm that the old records may be deleted. Nothing was changed.', $this->renderEmail($zoneId, $in));
+            return $this->withFlash('error', self::t('email_tick'), $this->renderEmail($zoneId, $in));
         }
 
         $done = $waiting = 0;
@@ -296,7 +296,7 @@ trait PanelDnsResellerSetupPages
             if (!$resp['ok']) {
                 if ($done + $waiting > 0) $this->rotateCsrf();
                 return $this->withFlash($done + $waiting > 0 ? 'warning' : 'error',
-                    ($done + $waiting > 0 ? 'Only a part was changed. The list below shows what is left. ' : 'Nothing was changed. ') . $this->apiError($resp),
+                    self::t($done + $waiting > 0 ? 'email_partly' : 'nothing_changed') . ' ' . $this->apiError($resp),
                     $this->renderEmail($zoneId, $in));
             }
             (int) $resp['status'] === 202 ? $waiting++ : $done++;
@@ -304,9 +304,9 @@ trait PanelDnsResellerSetupPages
         $this->rotateCsrf();
         PanelDnsResellerService::forgetSubClientSummary($this->subClientId);
         if ($waiting > 0) {
-            $this->flash('info', 'Sent for approval. Your change appears here once it has been approved.');
+            $this->flash('info', self::t('approval_wait'));
         } else {
-            $this->flash('success', 'The records for ' . PanelDnsResellerEmailSetup::SERVICES[$mail]['label'] . ' are set. ' . self::MSG_SPREAD);
+            $this->flash('success', self::t('email_done', ['service' => PanelDnsResellerEmailSetup::SERVICES[$mail]['label']]) . ' ' . self::t('spread'));
         }
         return $this->redirectTo('records', $zoneId);
     }
@@ -349,24 +349,24 @@ trait PanelDnsResellerSetupPages
         $no  = static fn (string $why): array => ['ok' => false, 'why' => $why, 'domain_id' => 0, 'old' => [], 'new' => $new];
 
         if (strtolower((string) ($zone['status'] ?? '')) !== 'active' || !PanelDnsResellerHooks::zoneIsLive(['data' => $zone])) {
-            return $no('This domain is not live here yet. Do not change its nameservers until it is.');
+            return $no(self::t('ns_no_live'));
         }
         if (empty($zone['provider_id'])) { // not said by an older PanelDNS: then it is a no
-            return $no('We cannot change the nameservers of this domain on this page.');
+            return $no(self::t('ns_no_server'));
         }
         if (count($new) < 2) {
-            return $no('We could not read the nameservers for this domain. Please contact support.');
+            return $no(self::t('ns_no_names'));
         }
         if (!PanelDnsResellerService::userMayChangeNameservers($this->params)) {
-            return $no('Your user account may not change domains. Ask the account owner, or change the nameservers where the domain was bought.');
+            return $no(self::t('ns_no_user'));
         }
         try {
             $domainId = PanelDnsResellerHooks::clientDomainId((int) ($this->params['userid'] ?? 0), (string) ($zone['name'] ?? ''));
         } catch (\Throwable $e) {
-            return $no(self::MSG_CHECK_FAILED);
+            return $no(self::t('check_failed'));
         }
         if ($domainId === null) {
-            return $no('This domain was not bought here, so we cannot change its nameservers for you.');
+            return $no(self::t('ns_not_bought'));
         }
 
         $key = 'paneldns-domain-ns:' . $domainId;
@@ -378,7 +378,7 @@ trait PanelDnsResellerSetupPages
             if ($old !== []) self::cache($key, $old, self::$lookupPause);
         }
         if ($old === []) {
-            return $no('We could not read the current nameservers of this domain, so you cannot change them on this page.');
+            return $no(self::t('ns_unreadable'));
         }
         return ['ok' => true, 'why' => '', 'domain_id' => $domainId, 'old' => $old, 'new' => $new];
     }
@@ -392,7 +392,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId ??= (int) ($_GET['zone'] ?? 0);
         $zone = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $plan    = $this->nameserverPlan($zone);
         $records = $this->zoneRecords($zoneId);
@@ -421,16 +421,16 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         $zone   = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $plan = $this->nameserverPlan($zone, true);
-        if (!$plan['ok']) return $this->withFlash('error', 'Nothing was changed. ' . $plan['why'], $this->renderNameservers($zoneId));
+        if (!$plan['ok']) return $this->withFlash('error', self::t('nothing_changed') . ' ' . $plan['why'], $this->renderNameservers($zoneId));
         if (self::sameNames($plan['old'], $plan['new'])) return $this->renderNameservers($zoneId);
         if (!hash_equals(self::planHash($plan), (string) self::typed('plan'))) {
-            return $this->withFlash('warning', 'The nameservers have changed since this page was opened. Look at them again. Nothing was changed.', $this->renderNameservers($zoneId));
+            return $this->withFlash('warning', self::t('ns_old'), $this->renderNameservers($zoneId));
         }
         if ((string) ($_POST['ds_ok'] ?? '') !== '1') {
-            return $this->withFlash('error', 'Check DNSSEC first, then tick the box. Nothing was changed.', $this->renderNameservers($zoneId));
+            return $this->withFlash('error', self::t('ns_tick'), $this->renderNameservers($zoneId));
         }
 
         $vars = ['domainid' => $plan['domain_id']];
@@ -446,11 +446,11 @@ trait PanelDnsResellerSetupPages
                 . ' by the customer, service #' . (int) $this->params['serviceid'], (int) ($this->params['userid'] ?? 0));
         }
         if (!$ok) {
-            return $this->withFlash('error', 'The nameservers were not changed. The domain may be locked, or its registry did not answer. Try again later, or contact support.',
+            return $this->withFlash('error', self::t('ns_failed'),
                 $this->renderNameservers($zoneId));
         }
         $this->rotateCsrf();
-        $this->flash('success', 'The nameservers were changed. It can take up to 48 hours before everyone sees it. Leave your old DNS running until then.');
+        $this->flash('success', self::t('ns_done'));
         return $this->redirectTo('nameservers', $zoneId);
     }
 
@@ -473,7 +473,7 @@ trait PanelDnsResellerSetupPages
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         $zone   = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', self::MSG_NOT_FOUND, $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $key = $this->checkKey($zone);
         $hit = self::cached($key);

@@ -22,34 +22,32 @@ final class PanelDnsResellerRecord
 
     /**
      * The parts of a value, in the order they are written. `options` makes it a choice.
+     * Their texts are lang/ keys: srv_weight, srv_weight_help, caa_tag_issue (LANG-01); an
+     * option with a text here is a name that no language changes.
      * The numbers are those of RFC 2782 (SRV), RFC 8659 (CAA), RFC 6698 (TLSA) and
      * RFC 4255, 6594, 7479 (SSHFP).
      */
     const GUIDED = [
         'SRV' => [
-            'weight' => ['label' => 'Weight', 'help' => 'Shares the load between servers with the same priority. Use 0 if you have one.', 'default' => '0', 'pattern' => '/^\d{1,5}$/D', 'max' => 65535],
-            'port'   => ['label' => 'Port', 'help' => 'For example 5060.', 'default' => '', 'pattern' => '/^\d{1,5}$/D', 'max' => 65535],
-            'target' => ['label' => 'Server', 'help' => 'For example sip.example.com.', 'default' => '', 'pattern' => '/^(\.|[A-Za-z0-9_]([A-Za-z0-9._-]{0,252}[A-Za-z0-9_])?\.?)$/D'],
+            'weight' => ['default' => '0', 'pattern' => '/^\d{1,5}$/D', 'max' => 65535],
+            'port'   => ['default' => '', 'pattern' => '/^\d{1,5}$/D', 'max' => 65535],
+            'target' => ['default' => '', 'pattern' => '/^(\.|[A-Za-z0-9_]([A-Za-z0-9._-]{0,252}[A-Za-z0-9_])?\.?)$/D'],
         ],
         'CAA' => [
-            'flags' => ['label' => 'If a company does not know this rule', 'help' => 'Leave this as it is unless you were told otherwise.', 'default' => '0', 'options' => ['0' => 'It may ignore the rule', '128' => 'It must not issue a certificate']],
-            'tag'   => ['label' => 'What to allow', 'help' => '', 'default' => 'issue', 'options' => [
-                'issue'     => 'Certificates from this company',
-                'issuewild' => 'Wildcard certificates from this company',
-                'iodef'     => 'Where to report refused requests',
-            ]],
-            'value' => ['label' => 'Company or address', 'help' => 'For example letsencrypt.org. For reports: mailto:you@example.com. A single ; allows nobody.', 'default' => '', 'pattern' => '/^[^"\x00-\x1F\x7F]{1,255}$/D'],
+            'flags' => ['default' => '0', 'options' => ['0' => '', '128' => '']],
+            'tag'   => ['default' => 'issue', 'options' => ['issue' => '', 'issuewild' => '', 'iodef' => '']],
+            'value' => ['default' => '', 'pattern' => '/^[^"\x00-\x1F\x7F]{1,255}$/D'],
         ],
         'TLSA' => [
-            'usage'    => ['label' => 'Usage', 'help' => '', 'default' => '3', 'options' => ['3' => '3: this certificate', '2' => '2: this issuer', '1' => '1: this certificate, publicly trusted', '0' => '0: this issuer, publicly trusted']],
-            'selector' => ['label' => 'What is compared', 'help' => '', 'default' => '1', 'options' => ['1' => '1: the public key', '0' => '0: the whole certificate']],
-            'matching' => ['label' => 'Hash type', 'help' => '', 'default' => '1', 'options' => ['1' => '1: SHA-256', '2' => '2: SHA-512', '0' => '0: no hash']],
-            'data'     => ['label' => 'Hash', 'help' => 'Numbers and the letters a to f.', 'default' => '', 'pattern' => '/^([0-9A-Fa-f]{2}){2,}$/D'],
+            'usage'    => ['default' => '3', 'options' => ['3' => '', '2' => '', '1' => '', '0' => '']],
+            'selector' => ['default' => '1', 'options' => ['1' => '', '0' => '']],
+            'matching' => ['default' => '1', 'options' => ['1' => '1: SHA-256', '2' => '2: SHA-512', '0' => '']],
+            'data'     => ['default' => '', 'pattern' => '/^([0-9A-Fa-f]{2}){2,}$/D'],
         ],
         'SSHFP' => [
-            'algorithm'   => ['label' => 'Key type', 'help' => '', 'default' => '4', 'options' => ['4' => 'Ed25519', '3' => 'ECDSA', '1' => 'RSA', '6' => 'Ed448', '2' => 'DSA']],
-            'type'        => ['label' => 'Hash type', 'help' => '', 'default' => '2', 'options' => ['2' => 'SHA-256', '1' => 'SHA-1']],
-            'fingerprint' => ['label' => 'Fingerprint', 'help' => 'Numbers and the letters a to f.', 'default' => '', 'pattern' => '/^([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})$/D'],
+            'algorithm'   => ['default' => '4', 'options' => ['4' => 'Ed25519', '3' => 'ECDSA', '1' => 'RSA', '6' => 'Ed448', '2' => 'DSA']],
+            'type'        => ['default' => '2', 'options' => ['2' => 'SHA-256', '1' => 'SHA-1']],
+            'fingerprint' => ['default' => '', 'pattern' => '/^([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})$/D'],
         ],
     ];
 
@@ -70,7 +68,7 @@ final class PanelDnsResellerRecord
         // is not sent, and PATCH keeps what is not sent.
         $keepType = $update && in_array($type, PanelDnsResellerText::KEEP_TYPES, true);
         if (!$keepType && !isset(PanelDnsResellerText::RECORD_TYPES[$type])) {
-            throw new \InvalidArgumentException('Choose a record type from the list.');
+            throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_type'));
         }
         $name    = $text('name', '@');
         $content = $text('content');
@@ -78,13 +76,13 @@ final class PanelDnsResellerRecord
 
         // FIX-M3/M4: validate name and content lengths and reject control characters.
         if (strlen($name) > 253 || preg_match('/[\x00-\x1F\x7F]/', $name)) {
-            throw new \InvalidArgumentException('That name is too long or has characters a name cannot have.');
+            throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_name'));
         }
         if ($content === '') {
-            throw new \InvalidArgumentException('Enter a value.');
+            throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_value_empty'));
         }
         if (strlen($content) > 4096 || preg_match('/[\x00\r\n]/', $content)) {
-            throw new \InvalidArgumentException('That value is too long, or has line breaks in it.');
+            throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_value_long'));
         }
         $problem = $keepType && $type !== 'ALIAS' ? null : self::problem($type, $content);
         if ($problem !== null) throw new \InvalidArgumentException($problem);
@@ -103,7 +101,7 @@ final class PanelDnsResellerRecord
         if (in_array($type, PanelDnsResellerText::PRIORITY_TYPES, true)) {
             $priority = $text('priority');
             if (!ctype_digit($priority) || (int) $priority > 65535) {
-                throw new \InvalidArgumentException($type . ' records need a priority: a number from 0 to 65535, for example 10.');
+                throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_priority', ['type' => $type]));
             }
             $payload['priority'] = (int) $priority;
         } elseif ($update && !$keepType) {
@@ -116,7 +114,7 @@ final class PanelDnsResellerRecord
         if (is_string($in['note'] ?? null)) {
             $note = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $in['note']));
             if (mb_strlen($note) > self::NOTE_MAX) {
-                throw new \InvalidArgumentException('That note is too long. It can have up to ' . self::NOTE_MAX . ' characters.');
+                throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_note', ['max' => self::NOTE_MAX]));
             }
             if ($update || $note !== '') $payload['comment'] = $note !== '' ? $note : null;
         }
@@ -140,12 +138,12 @@ final class PanelDnsResellerRecord
         };
         if ($ok) return null;
         return match ($type) {
-            'A'     => 'Enter an IPv4 address, like 203.0.113.10.',
-            'AAAA'  => 'Enter an IPv6 address, like 2001:db8::10.',
+            'A'     => PanelDnsResellerLang::t('err_ipv4'),
+            'AAAA'  => PanelDnsResellerLang::t('err_ipv6'),
             'CNAME', 'NS', 'PTR', 'MX', 'ALIAS' => $isIp
-                ? $type . ' records need a name, like host.example.com, not an address made of numbers.'
-                : 'Enter a full name, like host.example.com, without http:// and without spaces.',
-            default => 'That is not a complete ' . $type . ' value. Example: ' . PanelDnsResellerText::RECORD_EXAMPLES[$type],
+                ? PanelDnsResellerLang::t('err_not_a_name', ['type' => $type])
+                : PanelDnsResellerLang::t('err_full_name'),
+            default => PanelDnsResellerLang::t('err_incomplete', ['type' => $type, 'example' => PanelDnsResellerText::RECORD_EXAMPLES[$type]]),
         };
     }
 
@@ -197,13 +195,14 @@ final class PanelDnsResellerRecord
     {
         $out = [];
         foreach (self::GUIDED[$type] as $key => $part) {
+            $text = strtolower("{$type}_{$key}");
             $v = is_scalar($values[$key] ?? null) ? trim((string) $values[$key]) : '';
             if (isset($part['options'])) {
-                if (!isset($part['options'][$v])) throw new \InvalidArgumentException('Choose an option for "' . $part['label'] . '".');
+                if (!isset($part['options'][$v])) throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_choose', ['field' => PanelDnsResellerLang::t($text)]));
             } elseif ($v === '') {
-                throw new \InvalidArgumentException('Fill in "' . $part['label'] . '".');
+                throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_fill', ['field' => PanelDnsResellerLang::t($text)]));
             } elseif (preg_match($part['pattern'], $v) !== 1 || (isset($part['max']) && (int) $v > $part['max'])) {
-                throw new \InvalidArgumentException('"' . $part['label'] . '" does not look right. ' . $part['help']);
+                throw new \InvalidArgumentException(PanelDnsResellerLang::t('err_field', ['field' => PanelDnsResellerLang::t($text)]) . ' ' . PanelDnsResellerLang::t($text . '_help'));
             }
             $out[$key] = $v;
         }
