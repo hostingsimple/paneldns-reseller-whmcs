@@ -9,9 +9,8 @@
  * customer can never see or touch another sub-client's zones even if
  * they manipulate URL parameters.
  *
- * AJAX is intentionally NOT used in the MVP — every mutation is a
- * full-page POST + redirect, like classic WHMCS module flows. Snappier
- * inline edits can be layered on later without changing the API.
+ * AJAX is intentionally NOT used — every mutation is a full-page POST + redirect,
+ * like classic WHMCS module flows, and every page works without JavaScript.
  *
  * Pages are selected by the `customAction` request parameter (CLIENT-ROUTE-01);
  * every link and form in templates/client/*.tpl carries it.
@@ -24,28 +23,18 @@ if (!defined('WHMCS')) {
 }
 
 require_once __DIR__ . '/PanelDnsResellerHooks.php'; // ZONE-OWN-01: domain ownership + isYes()
+require_once __DIR__ . '/PanelDnsResellerLang.php';  // LANG-01: the texts
+require_once __DIR__ . '/PanelDnsResellerText.php';  // CLIENT-TEXT-01: what customers read
+require_once __DIR__ . '/PanelDnsResellerRecord.php'; // RECORD-FORM-01
+require_once __DIR__ . '/PanelDnsResellerLookup.php'; // SCAN-01
+require_once __DIR__ . '/PanelDnsResellerEmailSetup.php'; // EMAIL-SETUP-01
+require_once __DIR__ . '/PanelDnsResellerSetupPages.php';
+require_once __DIR__ . '/PanelDnsResellerZonePages.php';
 
 class PanelDnsEmbeddedDnsManager
 {
-    /**
-     * ZONE-OWN-03: the only text a client sees when a name is refused because it is, or
-     * overlaps, someone else's zone. PanelDNS's own wording ("Zone already exists.")
-     * told a customer which names other customers host; the detail goes to the admin
-     * Activity Log instead.
-     */
-    const MSG_UNAVAILABLE = 'This zone name is unavailable.';
-
-    /** ZONE-OWN-01: a name that is not one of the client's own WHMCS domains. */
-    const MSG_NOT_OWNED = 'You can only add zones for domains on your account.';
-
-    /** ZONE-OWN-02: an ownership or overlap lookup failed — refuse rather than guess. */
-    const MSG_CHECK_FAILED = 'Could not check this zone name right now. Please try again in a few minutes.';
-
-    /**
-     * ERR-LEAK-01 (v1.9.6): what a client sees when PanelDNS, or the DNS server behind it,
-     * failed (no answer, or HTTP 5xx). The detail goes to the module log.
-     */
-    const MSG_SERVER_ERROR = 'The DNS server could not complete this request. Please try again later.';
+    use PanelDnsResellerSetupPages; // copy records, email setup, nameservers
+    use PanelDnsResellerZonePages;  // change history, web redirects, control panel link
 
     /**
      * IMPORT-01 / IMPORT-CHARS-01: PanelDNS validates zone_file as max:51200, and Laravel's
@@ -65,6 +54,13 @@ class PanelDnsEmbeddedDnsManager
     const RECORDS_PER_PAGE  = 500;
     const RECORDS_MAX_PAGES = 20;
 
+    /** SEARCH-01: rows on one page of the domain list (PanelDNS's own page) and of the records. */
+    const ZONES_SHOWN   = 50;
+    const RECORDS_SHOWN = 100;
+
+    /** SEARCH-01: with fewer rows than this there is no search form: you can see them all. */
+    const SEARCH_FROM = 10;
+
     /** RATE-CALLS-01: DNSSEC status is a round trip to the DNS provider — cache it. */
     const TTL_DNSSEC = 300;
 
@@ -79,6 +75,12 @@ class PanelDnsEmbeddedDnsManager
         $this->api = $api;
         $this->subClientId = $subClientId;
         $this->params = $params;
+    }
+
+    /** LANG-01: a text in the customer's language. */
+    private static function t(string $key, array $with = []): string
+    {
+        return PanelDnsResellerLang::t($key, $with);
     }
 
     // ── Dispatch ─────────────────────────────────────────────────────────────
@@ -99,7 +101,7 @@ class PanelDnsEmbeddedDnsManager
                     return [
                         'templatefile' => 'templates/client/overview',
                         'vars' => [
-                            'paneldns_error'       => 'Too many requests. Please wait a minute and try again',
+                            'paneldns_error'       => self::t('busy'),
                             'paneldns_nameservers' => [],
                         ],
                     ];
@@ -115,8 +117,8 @@ class PanelDnsEmbeddedDnsManager
         $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 
         // Verify CSRF on mutating requests.
-        if ($isPost) {
-            $this->requireCsrf();
+        if ($isPost && !$this->csrfValid()) {
+            return $this->expiredForm($action);
         }
 
         // Mutations only on POST — a GET to a do-* URL just shows the zone list.
@@ -129,6 +131,9 @@ class PanelDnsEmbeddedDnsManager
             'records'      => $this->renderRecords(),
             'zone-create'  => $this->renderZoneCreate(),
             'zone-import'  => $this->renderZoneImport(),
+            'zone-delete'  => $this->renderZoneDelete(),
+            'record-delete' => $this->renderRecordDelete(),
+            'domain'       => $this->renderDomain(),
             // EXPORT-01: BIND text download — outputs file directly and exits.
             'zone-export'  => $this->doZoneExport(),
             // DNSSEC-01: toggle DNSSEC signing at the DNS provider.
@@ -140,43 +145,116 @@ class PanelDnsEmbeddedDnsManager
             'do-record-create'=> $this->doRecordCreate(),
             'do-record-update'=> $this->doRecordUpdate(),
             'do-record-delete'=> $this->doRecordDelete(),
+            // SCAN-01, EMAIL-SETUP-01, NS-CHANGE-01 — see PanelDnsResellerSetupPages.
+            'scan'            => $this->renderScan(),
+            'do-scan'         => $this->doScan(),
+            'do-scan-add'     => $this->doScanAdd(),
+            'email'           => $this->renderEmail(),
+            'do-email'        => $this->doEmail(),
+            'nameservers'     => $this->renderNameservers(),
+            'do-ns-check'     => $this->doNameserverCheck(),
+            'do-nameservers'  => $this->doNameservers(),
+            // HISTORY-01, REDIRECTS-01, ZONE-LINK-01 — see PanelDnsResellerZonePages.
+            'history'            => $this->renderHistory(),
+            'do-undo'            => $this->doUndo(),
+            'redirects'          => $this->renderRedirects(),
+            'redirect-delete'    => $this->renderRedirectDelete(),
+            'do-redirect-create' => $this->doRedirectSave(0),
+            'do-redirect-update' => $this->doRedirectSave((int) ($_POST['redirect_id'] ?? 0)),
+            'do-redirect-delete' => $this->doRedirectDelete(),
+            'portal'             => $this->openPortal(),
             default        => $this->renderZonesList(),
         };
     }
 
     // ── Page renders ─────────────────────────────────────────────────────────
 
-    private function renderZonesList(): array
+    /** The variables every page needs, around its own. */
+    private function page(string $template, array $vars): array
     {
-        // PAGING-01: PanelDNS returns 50 zones per page and ignores per_page, so the old
-        // single per_page=100 request showed at most 50. Follow meta.total instead.
-        $resp = $this->ownZones();
         return [
-            'templatefile' => 'templates/client/zones-list',
-            'vars' => [
-                'zones'           => $resp['data'],
-                'zones_total'     => (int) ($resp['total'] ?? count($resp['data'])),
-                'zones_truncated' => !empty($resp['truncated']),
-                'error'           => $resp['ok'] ? null : $this->apiError($resp, 'Failed to load zones'),
-                'service_id'      => (int) $this->params['serviceid'],
-                'flash'           => $this->popFlash(),
-                'csrf'            => $this->csrfToken(),
+            'templatefile' => 'templates/client/' . $template,
+            'vars'         => $vars + [
+                'dns_t'      => PanelDnsResellerLang::all(),
+                'service_id' => (int) $this->params['serviceid'],
+                'flash'      => $this->popFlash(),
+                'csrf'       => $this->csrfToken(),
             ],
         ];
     }
 
     /**
-     * @param int|null $zoneId the zone to show; null = the ?zone= query parameter.
+     * SEARCH-01 (v1.10.0): the search text and page number in the address. A plain GET form,
+     * so it works without JavaScript and Back returns to the same list.
+     *
+     * @return array{q:string, page:int}
+     */
+    private static function search(): array
+    {
+        $q = is_string($_GET['dnsq'] ?? null) ? htmlspecialchars_decode($_GET['dnsq'], ENT_QUOTES) : '';
+        return [
+            'q'    => mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]/', '', mb_scrub($q, 'UTF-8'))), 0, 100),
+            'page' => max(1, min(1000, (int) ($_GET['dnspage'] ?? 1))),
+        ];
+    }
+
+    /** SEARCH-01: what the template needs for "Page 2 of 5". */
+    private static function pager(int $total, int $perPage, int $page): array
+    {
+        $pages = max(1, (int) ceil($total / $perPage));
+        return ['page' => $page, 'pages' => $pages, 'prev' => $page > 1 ? min($page - 1, $pages) : 0, 'next' => $page < $pages ? $page + 1 : 0];
+    }
+
+    private function renderZonesList(): array
+    {
+        ['q' => $q, 'page' => $page] = self::search();
+
+        // PAGING-01: PanelDNS returns 50 zones per page and ignores per_page. The first page
+        // loads all of them, for the limit and the list of domains to add. SEARCH-01: a
+        // search or a later page asks PanelDNS for just that page.
+        $all   = $q === '' && $page === 1;
+        $resp  = $all ? $this->ownZones() : $this->api->get('/api/v1/zones',
+            ['sub_client_id' => $this->subClientId, 'page' => $page] + ($q !== '' ? ['search' => strtolower($q)] : []));
+        $rows  = array_values(array_filter(is_array($resp['data'] ?? null) ? $resp['data'] : [],
+            fn ($z) => is_array($z) && (int) ($z['sub_client_id'] ?? $this->subClientId) === $this->subClientId));
+        $total = (int) ($resp['total'] ?? $resp['meta']['total'] ?? count($rows));
+        $limit = $resp['ok'] && $q === '' ? $this->limits()['zones'] : 0;
+
+        return $this->page('zones-list', [
+            'dns_search'      => $q,
+            'show_search'     => $q !== '' || $page > 1 || $total > self::SEARCH_FROM,
+            'pager'           => self::pager($total, self::ZONES_SHOWN, $page),
+            'zones'           => array_map(
+                static fn (array $z): array => $z + [
+                    'state'        => PanelDnsResellerText::zoneStatus((string) ($z['status'] ?? 'active')),
+                    'live'         => PanelDnsResellerHooks::zoneIsLive(['data' => $z]), // ZONE-SERVER-01
+                    'last_checked' => PanelDnsResellerText::date(is_string($z['last_synced_at'] ?? null) ? $z['last_synced_at'] : null),
+                ],
+                array_slice($rows, 0, self::ZONES_SHOWN)
+            ),
+            'zones_total'     => $total,
+            // ZONE-LIMIT-01 (v1.10.0): "5 of 5 used" and no Add button, rather than an Add
+            // form that always fails. 0 = no limit of their own.
+            'zones_limit'     => $limit,
+            'at_limit'        => $limit > 0 && $total >= $limit,
+            'available'       => $resp['ok'] && $all ? array_slice($this->domainsToAdd(), 0, 10) : [],
+            'error'           => $resp['ok'] ? null : $this->apiError($resp, self::t('load_failed')),
+        ]);
+    }
+
+    /**
+     * @param int|null   $zoneId the zone to show; null = the ?zone= query parameter.
      *   REDIRECT-01 (v1.9.3): after a record POST the zone id is only in the POST body,
      *   and the old $_GET-only lookup sent the client back to the zone list.
+     * @param array|null $form   FORM-KEEP-01: the record form as it was sent, after a failure
      */
-    private function renderRecords(?int $zoneId = null): array
+    private function renderRecords(?int $zoneId = null, ?array $form = null): array
     {
         $zoneId = $zoneId ?? (int) ($_GET['zone'] ?? 0);
         if ($zoneId <= 0) return $this->renderZonesList();
 
         $zone    = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', 'Zone not found.', $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         // PAGING-01: records honour per_page (max 500); follow meta past the first page.
         $records = $this->api->getAllPages(
@@ -184,100 +262,379 @@ class PanelDnsEmbeddedDnsManager
             ['per_page' => self::RECORDS_PER_PAGE],
             self::RECORDS_MAX_PAGES
         );
+        $rows = [];
+        foreach ($records['data'] as $r) {
+            if (is_array($r)) $rows[] = self::recordRow($r, (string) ($zone['name'] ?? ''));
+        }
+
+        // EDIT-MODE-01 (v1.10.0): ?edit= opens the form on that record. A locked record, or
+        // one that is gone, is explained instead of opening a form that cannot be saved.
+        $notice = null;
+        $editId = $form === null ? (int) ($_GET['edit'] ?? 0) : 0;
+        if ($editId > 0 && $records['ok']) {
+            $row = null;
+            foreach ($rows as $candidate) {
+                if ((int) ($candidate['id'] ?? 0) === $editId) $row = $candidate;
+            }
+            if ($row === null) {
+                $notice = self::t('record_gone');
+            } elseif ($row['lock'] !== '') {
+                $notice = $row['lock'];
+            } else {
+                $form = self::recordForm($row, $editId);
+            }
+        }
 
         // DNSSEC-01: fetch DNSSEC status for display. Non-fatal — if the zone has
         // no provider or the provider doesn't support DNSSEC, we pass supported=false
         // and the template hides the DNSSEC card silently.
         $dnssec = $this->fetchDnssecStatus($zoneId);
 
-        return [
-            'templatefile' => 'templates/client/zone-records',
-            'vars' => [
-                'zone'           => $zone,
-                'records'        => $records['data'],
-                'error'          => $records['ok'] ? null : $this->apiError($records, 'Failed to load records'),
-                'service_id'     => (int) $this->params['serviceid'],
-                'flash'          => $this->popFlash(),
-                'csrf'           => $this->csrfToken(),
-                'edit_record_id' => (int) ($_GET['edit'] ?? 0) ?: null,
-                // NS-CARD-01 / NS-ZONE-01: the "point your domain here" card shows the
-                // zone's own nameservers (its provider's, else the org's), from the zone
-                // fetched above; the org-wide list only when the zone has none.
-                'nameservers'    => PanelDnsResellerService::zoneNameservers($this->api, $this->params, $zone),
-                // DNSSEC-01: current signing state + DS records. null if unsupported/no provider.
-                'dnssec'         => $dnssec,
-            ],
+        // SEARCH-01: PanelDNS has no search for records, and all of them are here already.
+        ['q' => $q, 'page' => $pageNo] = self::search();
+        $kinds = array_values(array_unique(array_map(static fn (array $r) => strtoupper((string) ($r['type'] ?? '')), $rows)));
+        sort($kinds);
+        $kind  = is_string($_GET['dnstype'] ?? null) ? strtoupper($_GET['dnstype']) : '';
+        if (!in_array($kind, $kinds, true)) $kind = '';
+        $found = array_values(array_filter($rows, static fn (array $r): bool =>
+            ($kind === '' || strtoupper((string) ($r['type'] ?? '')) === $kind)
+            && ($q === '' || mb_stripos(implode("\n", [$r['host'], $r['type'] ?? '', $r['content'] ?? '', $r['note']]), $q) !== false)));
+        $pager  = self::pager(count($found), self::RECORDS_SHOWN, $pageNo);
+        $notes  = array_filter($rows, static fn (array $r) => array_key_exists('comment', $r)) !== [];
+        $form ??= self::recordForm([], 0);
+        $live   = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]); // ZONE-SERVER-01
+
+        $page = $this->page('zone-records', [
+            'dns_search'     => $q,
+            'kind'           => $kind,
+            'kinds'          => $kinds,
+            'show_search'    => $q !== '' || $kind !== '' || count($rows) > self::SEARCH_FROM,
+            'pager'          => $pager,
+            'found'          => count($found),
+            'show_notes'     => $notes, // RECORD-NOTE-01
+            'labels'         => PanelDnsResellerText::valueLabels(),
+            'names'          => PanelDnsResellerText::NAME_EXAMPLES,
+            'guided'         => self::guidedFields($form),
+            'ns_check'       => $live ? $this->cachedCheck($zone) : null, // NS-CHANGE-01
+            'zone'           => $zone,
+            'zone_live'      => $live,
+            'records'        => array_slice($found, ($pageNo - 1) * self::RECORDS_SHOWN, self::RECORDS_SHOWN),
+            // RECORD-LIMIT-01: this zone's count against the per-zone limit; 0 = none.
+            'records_total'  => (int) ($records['total'] ?? count($rows)),
+            'records_limit'  => $this->limits()['records'],
+            'error'          => $records['ok'] ? null : $this->apiError($records, self::t('load_failed')),
+            'form'           => $form,
+            // An ALIAS can be made, not made out of another record.
+            'types'          => array_diff_key(PanelDnsResellerText::recordTypes(), $form['record_id'] > 0 ? ['ALIAS' => 1] : []),
+            'examples'       => PanelDnsResellerText::RECORD_EXAMPLES,
+            // NS-CARD-01 / NS-ZONE-01: the "point your domain here" card shows the
+            // zone's own nameservers (its provider's, else the org's), from the zone
+            // fetched above; the org-wide list only when the zone has none.
+            'nameservers'    => PanelDnsResellerService::zoneNameservers($this->api, $this->params, $zone),
+            // DNSSEC-01: current signing state + DS records. null if unsupported/no provider.
+            'dnssec'         => $dnssec,
+        ] + $this->zoneExtras($zone, $live)); // last: these calls may fail, or not exist
+        return $notice === null ? $page : $this->withFlash('warning', $notice, $page);
+    }
+
+    /** A record as the template shows it: `lock` is why it cannot be changed, '' when it can. */
+    private static function recordRow(array $r, string $zoneName): array
+    {
+        $name = (string) ($r['name'] ?? '');
+        return $r + [
+            'lock' => PanelDnsResellerText::recordLock($r),
+            'note' => is_string($r['comment'] ?? null) ? $r['comment'] : '',
+            'host' => $name === '@' || $name === '' ? $zoneName : $name . '.' . $zoneName,
+            'shows_priority' => in_array(strtoupper((string) ($r['type'] ?? '')), PanelDnsResellerText::PRIORITY_TYPES, true)
+                && ($r['priority'] ?? null) !== null,
         ];
     }
 
-    private function renderZoneCreate(): array
+    /**
+     * The record form's values. RECORD-LOCK-01 (v1.10.0): a type the form does not offer
+     * (ALIAS, DS, …) is `type_fixed`: shown, not chosen. Up to 1.9.9 such a record opened as
+     * type A and saving could change it.
+     *
+     * RECORD-FORM-01 (v1.10.0): `parts` are the fields of an SRV, CAA, TLSA or SSHFP value,
+     * `raw` the same value as one line. $values may bring them (a form that was sent); else
+     * they are read from `content`, and `raw` is used when the fields cannot show it.
+     *
+     * @return array{record_id:int, name:string, type:string, type_fixed:bool, content:string, ttl:string, priority:string, note:string, raw:string, parts:array<string,string>, is_guided:bool}
+     */
+    private static function recordForm(array $values, int $recordId): array
     {
+        $type  = strtoupper(trim((string) ($values['type'] ?? 'A')));
+        $fixed = $recordId > 0 && in_array($type, PanelDnsResellerText::KEEP_TYPES, true);
+        if (!$fixed && !isset(PanelDnsResellerText::RECORD_TYPES[$type])) $type = 'A';
+
+        $content = (string) ($values['content'] ?? '');
+        $raw     = (string) ($values['raw'] ?? '');
+        $parts   = $values['parts'] ?? null;
+        if ($parts === null && $content !== '' && isset(PanelDnsResellerRecord::GUIDED[$type])) {
+            $parts = PanelDnsResellerRecord::split($type, $content);
+            if ($parts === null) $raw = $content;
+            $content = '';
+        }
         return [
-            'templatefile' => 'templates/client/zone-create',
-            'vars' => [
-                'service_id' => (int) $this->params['serviceid'],
-                'csrf'       => $this->csrfToken(),
-            ],
+            'record_id'      => $recordId,
+            'name'           => (string) ($values['name'] ?? ''),
+            'type'           => $type,
+            'type_fixed'     => $fixed,
+            'content'        => $content,
+            'ttl'            => (string) ($values['ttl'] ?? PanelDnsResellerRecord::TTL_DEFAULT),
+            'priority'       => (string) ($values['priority'] ?? ''),
+            'note'           => (string) ($values['note'] ?? $values['comment'] ?? ''),
+            'raw'            => $raw,
+            'parts'          => $parts ?? [],
+            'is_guided'      => !$fixed && isset(PanelDnsResellerRecord::GUIDED[$type]),
         ];
     }
 
-    private function renderZoneImport(): array
+    /**
+     * RECORD-FORM-01: the guided fields of every such type, for the template. Only the
+     * chosen type's are enabled; the script switches them, and without it the page is
+     * loaded again ("Show the fields for this type").
+     *
+     * @return list<array{type:string, on:bool, fields:list<array>}>
+     */
+    private static function guidedFields(array $form): array
     {
-        return [
-            'templatefile' => 'templates/client/zone-import',
-            'vars' => [
-                'service_id'     => (int) $this->params['serviceid'],
-                'csrf'           => $this->csrfToken(),
-                'zones'          => $this->fetchOwnZones(),
-                'import_max'       => self::IMPORT_MAX_CHARS,
-                'import_max_label' => number_format(self::IMPORT_MAX_CHARS),
-            ],
-        ];
+        $out = [];
+        foreach (PanelDnsResellerRecord::GUIDED as $type => $parts) {
+            $on     = $type === $form['type'];
+            $fields = [];
+            foreach ($parts as $key => $part) {
+                $value   = (string) (($on ? $form['parts'][$key] ?? null : null) ?? $part['default']);
+                $name    = strtolower("{$type}_{$key}"); // also the key of its texts
+                $options = [];
+                foreach ($part['options'] ?? [] as $v => $label) {
+                    $options[] = ['value' => (string) $v, 'label' => $label !== '' ? $label : self::t("{$name}_{$v}"), 'selected' => (string) $v === $value];
+                }
+                $fields[] = ['name' => $name, 'label' => self::t($name), 'help' => self::t($name . '_help'), 'value' => $value, 'options' => $options];
+            }
+            $out[] = ['type' => $type, 'on' => $on, 'raw' => $on ? $form['raw'] : '', 'example' => PanelDnsResellerText::RECORD_EXAMPLES[$type], 'fields' => $fields];
+        }
+        return $out;
     }
+
+    /**
+     * INPUT-ENC-01 (v1.10.0): a text field as the customer typed it. Whether WHMCS turns
+     * quotes and & in form fields into HTML entities is not documented, and a TXT or CAA
+     * value or a zone file with &quot; in it is wrong. The forms therefore send a known
+     * value along (`enc`, the characters &"): if that arrives changed, the text is changed
+     * back the same way, once.
+     */
+    private static function typed(string $key): ?string
+    {
+        if (!is_string($_POST[$key] ?? null)) return null;
+        return ($_POST['enc'] ?? '') === '&amp;&quot;' ? htmlspecialchars_decode($_POST[$key], ENT_QUOTES) : $_POST[$key];
+    }
+
+    /** The guided fields as they were sent for $type; null when the form had none of them. */
+    private static function postedParts(string $type): ?array
+    {
+        $out = null;
+        foreach (PanelDnsResellerRecord::GUIDED[$type] ?? [] as $key => $part) {
+            $v = self::typed(strtolower("{$type}_{$key}"));
+            if ($v !== null) $out[$key] = mb_substr(mb_scrub($v, 'UTF-8'), 0, 1024);
+        }
+        return $out;
+    }
+
+    /** FORM-KEEP-01: the record form as the customer sent it. */
+    private static function postedRecordForm(int $recordId): array
+    {
+        $p = [];
+        foreach (['name' => 'name', 'type' => 'type', 'content' => 'content', 'ttl' => 'ttl', 'priority' => 'priority', 'note' => 'note', 'raw' => 'raw_content'] as $k => $field) {
+            $v = self::typed($field);
+            if ($v !== null) $p[$k] = mb_substr(mb_scrub($v, 'UTF-8'), 0, 4096);
+        }
+        $p['parts'] = self::postedParts(strtoupper(trim((string) ($p['type'] ?? '')))) ?? (($p['raw'] ?? '') !== '' ? [] : null);
+        return self::recordForm($p, $recordId);
+    }
+
+    /**
+     * RECORD-FORM-01: without JavaScript the type was changed and "Show the fields for this
+     * type" pressed: the same form again, for that type. Nothing is saved.
+     */
+    private function otherFields(int $zoneId, int $recordId): ?array
+    {
+        if ((string) ($_POST['show_fields'] ?? '') === '') return null;
+        return $this->renderRecords($zoneId, self::postedRecordForm($recordId));
+    }
+
+    private function renderZoneCreate(string $name = ''): array
+    {
+        $available = $this->domainsToAdd();
+        $anyName   = PanelDnsResellerHooks::isYes($this->params['configoption12'] ?? '');
+        $limits    = $this->limits();
+        $total     = (int) ($this->ownZones()['total'] ?? count($this->fetchOwnZones()));
+        return $this->page('zone-create', [
+            'name'        => $name,
+            'available'   => $available,
+            'any_name'    => $anyName,
+            'show_input'  => $anyName || $name !== '' || $this->domainsUnknown || count($available) >= self::DOMAINS_SHOWN,
+            'zones_total' => $total,
+            'zones_limit' => $limits['zones'],
+            'at_limit'    => $limits['zones'] > 0 && $total >= $limits['zones'],
+        ]);
+    }
+
+    private function renderZoneImport(?int $zoneId = null, string $text = ''): array
+    {
+        $zones = array_values(array_filter($this->fetchOwnZones(), 'is_array'));
+        $zoneId ??= (int) ($_GET['zone'] ?? 0);
+        $chosen = null;
+        foreach ($zones as $z) {
+            if ((int) ($z['id'] ?? 0) === $zoneId || count($zones) === 1) $chosen = $z;
+        }
+        return $this->page('zone-import', [
+            'zones'            => $zones,
+            'chosen'           => $chosen,
+            'zone_file'        => $text,
+            'import_max'       => self::IMPORT_MAX_CHARS,
+            'import_max_label' => PanelDnsResellerLang::number(self::IMPORT_MAX_CHARS),
+        ]);
+    }
+
+    /** DELETE-CONFIRM-01 (v1.10.0): the page that asks for the domain name before deleting. */
+    private function renderZoneDelete(?int $zoneId = null, string $typed = ''): array
+    {
+        $zone = $this->fetchOwnZone($zoneId ?? (int) ($_GET['zone'] ?? 0));
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
+        return $this->page('zone-delete', ['zone' => $zone, 'typed' => $typed]);
+    }
+
+    /** DELETE-CONFIRM-01: shows the record that is about to be deleted. */
+    private function renderRecordDelete(): array
+    {
+        $zoneId   = (int) ($_GET['zone'] ?? 0);
+        $recordId = (int) ($_GET['record'] ?? 0);
+        $zone     = $this->fetchOwnZone($zoneId);
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
+        if ($recordId <= 0) return $this->renderRecords($zoneId);
+
+        $resp = $this->api->get("/api/v1/zones/{$zoneId}/records/{$recordId}");
+        if (!$resp['ok'] || !is_array($resp['data'])) {
+            return $this->withFlash('error', $this->apiError($resp), $this->renderRecords($zoneId));
+        }
+        $row = self::recordRow($resp['data'], (string) ($zone['name'] ?? ''));
+        if ($row['lock'] !== '') {
+            return $this->withFlash('warning', $row['lock'], $this->renderRecords($zoneId));
+        }
+        return $this->page('record-delete', ['zone' => $zone, 'record' => $row]);
+    }
+
+    /**
+     * MANAGE-DNS-01 (v1.10.0): ?customAction=domain&dnsdomain=example.com, the link from
+     * the customer's domain page. Shows that domain's records, or the add page with the
+     * name filled in when it is not here yet. Only this customer's zones are looked at.
+     */
+    private function renderDomain(): array
+    {
+        $name = strtolower(trim(is_string($_GET['dnsdomain'] ?? null) ? $_GET['dnsdomain'] : ''));
+        if (!self::validName($name)) return $this->renderZonesList();
+
+        $resp = $this->api->getAllPages('/api/v1/zones', ['name' => $name, 'sub_client_id' => $this->subClientId], self::ZONES_MAX_PAGES);
+        if (!$resp['ok']) {
+            return $this->withFlash('error', $this->apiError($resp, self::t('load_failed')), $this->renderZonesList());
+        }
+        foreach ($resp['data'] as $z) {
+            if (is_array($z) && strtolower((string) ($z['name'] ?? '')) === $name
+                && (int) ($z['sub_client_id'] ?? 0) === $this->subClientId) {
+                return $this->renderRecords((int) ($z['id'] ?? 0));
+            }
+        }
+        return $this->withFlash('info', self::t('not_here_yet', ['name' => $name]), $this->renderZoneCreate($name));
+    }
+
+    /** OWN-DOMAINS-01: at most this many of the customer's domains are offered. */
+    const DOMAINS_SHOWN = 100;
+
+    /** @var bool the customer's domains could not be read */ private $domainsUnknown = false;
+
+    /**
+     * OWN-DOMAINS-01 (v1.10.0): the customer's Active WHMCS domains that are not here yet,
+     * so they can add one with a click. The create still checks ownership (ZONE-OWN-01).
+     *
+     * @return string[]
+     */
+    private function domainsToAdd(): array
+    {
+        try {
+            $mine = PanelDnsResellerHooks::activeDomains((int) ($this->params['userid'] ?? 0));
+        } catch (\Throwable $e) {
+            $this->domainsUnknown = true;
+            return [];
+        }
+        $here = array_map(static fn ($z) => strtolower((string) (is_array($z) ? ($z['name'] ?? '') : '')), $this->fetchOwnZones());
+        return array_slice(array_values(array_diff($mine, $here)), 0, self::DOMAINS_SHOWN);
+    }
+
+    /** @return array{zones:int, records:int} */
+    private function limits(): array
+    {
+        return $this->limitsCache ??= PanelDnsResellerService::subClientLimits($this->api, $this->subClientId);
+    }
+
+    /** @var ?array */ private $limitsCache = null;
 
     // ── Mutations ────────────────────────────────────────────────────────────
+
+    /** FIX-H4: 253 characters, no empty label, RFC-safe characters only. */
+    private static function validName(string $name): bool
+    {
+        return $name !== '' && strlen($name) <= 253 && !str_contains($name, '..')
+            && preg_match('/^[a-zA-Z0-9]([a-zA-Z0-9_\-]|\.[a-zA-Z0-9])*$/D', $name) === 1;
+    }
 
     private function doZoneCreate(): array
     {
         // PanelDNS lower-cases zone names; do it first so the ownership checks compare
         // the name PanelDNS will store.
         $name = strtolower(trim((string) ($_POST['name'] ?? '')));
-        if ($name === '') return $this->withFlash('error', 'Zone name is required.', $this->renderZoneCreate());
+        if ($name === '') return $this->withFlash('error', self::t('enter_domain'), $this->renderZoneCreate());
 
-        // FIX-H4: validate zone name — 253 char limit, no consecutive dots, RFC-safe chars only.
-        if (
-            strlen($name) > 253
-            || str_contains($name, '..')
-            || !preg_match('/^[a-zA-Z0-9]([a-zA-Z0-9_\-]|\.[a-zA-Z0-9])*$/', $name)
-        ) {
-            return $this->withFlash('error', 'Invalid zone name.', $this->renderZoneCreate());
+        if (!self::validName($name)) {
+            return $this->withFlash('error', self::t('not_a_domain'),
+                $this->renderZoneCreate(mb_substr(mb_scrub($name, 'UTF-8'), 0, 253)));
         }
 
         // ZONE-OWN-01 (v1.9.5): only the client's own domains, unless the product allows
         // others — and then never a name inside, above or equal to another customer's zone.
         $refusal = $this->zoneCreateRefusal($name);
         if ($refusal !== null) {
-            return $this->withFlash('error', $refusal, $this->renderZoneCreate());
+            return $this->withFlash('error', $refusal, $this->renderZoneCreate($name));
         }
 
         // QUOTA-02 (v1.9.3): no pre-flight summary call. PanelDNS enforces the zone limit
         // itself and answers 422 with a readable message, shown below. The old pre-flight
         // read fields the summary does not return (zones_used, zone_limit), so it never
         // fired, at the cost of one API call per create.
-        $resp = $this->api->post('/api/v1/zones', [
-            'name'          => $name,
-            'sub_client_id' => $this->subClientId,
-        ]);
+        $resp = PanelDnsResellerHooks::createZone($this->api, $name, $this->subClientId, PanelDnsResellerService::zoneOptions($this->params));
 
         if (!$resp['ok']) {
-            return $this->withFlash('error', $this->zoneCreateError($resp, $name), $this->renderZoneCreate());
+            return $this->withFlash('error', $this->zoneCreateError($resp, $name), $this->renderZoneCreate($name));
         }
 
         $this->zonesCache = null;
-        // SEC-M01: escape user-supplied name before embedding in flash message.
+        PanelDnsResellerService::forgetSubClientSummary($this->subClientId);
         $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-        $this->flash('success', 'Zone ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . ' created.');
-        return $this->redirectTo('zones');
+
+        // ZONE-SERVER-01: on no DNS server yet. The zone is kept; staff have been told.
+        if (!PanelDnsResellerHooks::zoneIsLive($resp)) {
+            $this->flash('warning', self::t('domain_saved', ['name' => $name]));
+            return $this->redirectTo('zones');
+        }
+
+        // CREATE-WARN-01: what was refused is in the Activity Log, in the API's words.
+        if (PanelDnsResellerHooks::createWarnings($resp) !== []) {
+            $this->flash('warning', self::t('domain_added_partly', ['name' => $name]));
+        } else {
+            $this->flash('success', self::t('domain_added', ['name' => $name]));
+        }
+        $zoneId = (int) ($resp['data']['id'] ?? 0);
+        return $zoneId > 0 ? $this->redirectTo('records', $zoneId) : $this->redirectTo('zones');
     }
 
     /**
@@ -307,7 +664,7 @@ class PanelDnsEmbeddedDnsManager
             $statuses = PanelDnsResellerHooks::clientDomainStatuses($userId, $name);
         } catch (\Throwable $e) {
             $this->logZoneRefusal($name, 'tbldomains lookup failed (' . get_class($e) . ')');
-            return self::MSG_CHECK_FAILED;
+            return self::t('check_failed');
         }
 
         if (in_array('Active', $statuses, true)) {
@@ -318,11 +675,10 @@ class PanelDnsEmbeddedDnsManager
         if (!PanelDnsResellerHooks::isYes($this->params['configoption12'] ?? '')) {
             if (in_array('Pending Transfer', $statuses, true)) {
                 $this->logZoneRefusal($name, 'domain transfer not completed yet');
-                return 'The transfer of ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8')
-                    . ' has not completed yet. You can add its zone once it has.';
+                return self::t('transfer_pending', ['name' => $name]);
             }
             $this->logZoneRefusal($name, 'not an Active domain on the client\'s account');
-            return self::MSG_NOT_OWNED;
+            return self::t('not_owned');
         }
 
         return $this->overlapRefusal($name);
@@ -359,7 +715,7 @@ class PanelDnsEmbeddedDnsManager
             if (!$resp['ok'] || !empty($resp['truncated'])) {
                 $this->logZoneRefusal($name, 'overlap check failed (' . http_build_query($query) . ', HTTP '
                     . (int) ($resp['status'] ?? 0) . (!empty($resp['truncated']) ? ', truncated' : '') . ')');
-                return self::MSG_CHECK_FAILED;
+                return self::t('check_failed');
             }
             foreach ($resp['data'] as $zone) {
                 if (!is_array($zone)) continue;
@@ -368,7 +724,7 @@ class PanelDnsEmbeddedDnsManager
                 if ((int) ($zone['sub_client_id'] ?? 0) === $this->subClientId) continue; // this client's own
                 $this->logZoneRefusal($name, 'overlaps zone ' . $zoneName . ' (#' . (int) ($zone['id'] ?? 0)
                     . ', sub-client ' . ((int) ($zone['sub_client_id'] ?? 0) ?: 'none (org zone)') . ')');
-                return self::MSG_UNAVAILABLE;
+                return self::t('unavailable');
             }
         }
         return null;
@@ -389,17 +745,20 @@ class PanelDnsEmbeddedDnsManager
 
     /**
      * ZONE-OWN-03: the client-facing line for a failed create. A 409, or a 422 about the
-     * name being taken, shows MSG_UNAVAILABLE; the PanelDNS detail goes to the Activity
-     * Log. Everything else (zone limit reached, plan restrictions) is shown as before.
+     * name being taken, shows the text `unavailable`, never which names others have; the
+     * PanelDNS detail goes to the Activity Log. Everything else (zone limit reached, plan restrictions) is shown as before.
      */
     private function zoneCreateError(array $resp, string $name): string
     {
         $status = (int) ($resp['status'] ?? 0);
         if ($status === 409 || ($status === 422 && self::isNameConflict($resp))) {
             $this->logZoneRefusal($name, 'PanelDNS HTTP ' . $status . ': ' . $this->rawError($resp, '(no message)'));
-            return self::MSG_UNAVAILABLE;
+            return self::t('unavailable');
         }
-        return $this->apiError($resp, 'Failed to create zone.');
+        if ($status === 404) { // the product's "DNS Server ID"; staff have the detail (ZONE-SERVER-01)
+            return self::t('cannot_add');
+        }
+        return $this->apiError($resp);
     }
 
     /**
@@ -449,11 +808,10 @@ class PanelDnsEmbeddedDnsManager
     private function doZoneExport(): array
     {
         $zoneId = (int) ($_GET['zone'] ?? 0);
-        if ($zoneId <= 0) return $this->withFlash('error', 'Zone ID required.', $this->renderZonesList());
 
         // SEC-OWN: verify this zone belongs to the current sub-client before exporting.
         $zone = $this->fetchOwnZone($zoneId);
-        if (!$zone) return $this->withFlash('error', 'Zone not found.', $this->renderZonesList());
+        if (!$zone) return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
 
         $resp = $this->api->get("/api/v1/zones/{$zoneId}/export");
 
@@ -464,20 +822,32 @@ class PanelDnsEmbeddedDnsManager
             $why = $status >= 400 ? $this->apiError($resp, '') : '';
             return $this->withFlash(
                 'error',
-                $why !== '' ? 'Export failed: ' . $why : 'Export failed. The zone may not have a DNS provider configured yet.',
+                $why !== '' ? self::t('download_failed') . ' ' . $why : self::t('download_not_live'),
                 $this->renderRecords($zoneId)
             );
         }
 
+        $body     = self::exportText((string) $resp['raw_body']);
         $zoneName = preg_replace('/[^a-z0-9._-]/i', '_', (string) ($zone['name'] ?? 'zone'));
         $filename = $zoneName . '.zone';
 
         header('Content-Type: text/plain; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Content-Length: ' . strlen($resp['raw_body']));
+        header('Content-Length: ' . strlen($body));
         header('Cache-Control: no-cache, no-store, must-revalidate');
-        echo $resp['raw_body'];
+        echo $body;
         exit;
+    }
+
+    /**
+     * EXPORT-BRAND-01 (v1.10.0): the downloaded file is the customer's, so the "Generated
+     * by" comment an older PanelDNS writes at the top is left out.
+     *
+     * @internal public for unit tests.
+     */
+    public static function exportText(string $zoneFile): string
+    {
+        return (string) preg_replace('/^;[ \t]*Generated by PanelDNS[^\r\n]*(\r?\n|$)/mi', '', $zoneFile);
     }
 
     /**
@@ -485,17 +855,23 @@ class PanelDnsEmbeddedDnsManager
      *
      * POST ?customAction=do-dnssec-toggle with zone_id + enable (1|0).
      * Calls POST /api/v1/zones/{zone}/dnssec {"enable": bool}.
-     * On success, re-renders the records page, which shows the DS records
-     * if DNSSEC was just enabled.
+     *
+     * DNSSEC-OFF-01 (v1.10.0): the DS record at the registrar has to go first, or the domain
+     * stops working for everyone who checks DNSSEC. So switching off needs the customer to
+     * tick that it is gone (`ds_removed`), and PanelDNS may keep the domain signed until the
+     * registry has dropped it (`disable_pending`), which is said instead of "disabled".
      */
     private function doDnssecToggle(): array
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         if (!$this->fetchOwnZone($zoneId)) {
-            return $this->withFlash('error', 'Zone not found.', $this->renderZonesList());
+            return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
 
         $enable = isset($_POST['enable']) && (string) $_POST['enable'] === '1';
+        if (!$enable && (string) ($_POST['ds_removed'] ?? '') !== '1') {
+            return $this->withFlash('error', self::t('dnssec_ds_first'), $this->renderRecords($zoneId));
+        }
 
         $resp = $this->api->post("/api/v1/zones/{$zoneId}/dnssec", [
             'enable' => $enable,
@@ -504,16 +880,16 @@ class PanelDnsEmbeddedDnsManager
         $this->forgetDnssecStatus($zoneId);
 
         if (!$resp['ok']) {
-            $this->flash('error', 'DNSSEC ' . ($enable ? 'enable' : 'disable') . ' failed: '
-                . $this->apiError($resp, 'Unknown error.'));
-            return $this->redirectTo('records', $zoneId);
+            return $this->withFlash('error', self::t($enable ? 'dnssec_not_on' : 'dnssec_not_off') . ' ' . $this->apiError($resp), $this->renderRecords($zoneId));
         }
 
         $this->rotateCsrf();
         if ($enable) {
-            $this->flash('success', 'DNSSEC enabled. Add the DS records below to your domain registrar to complete setup.');
+            $this->flash('success', self::t('dnssec_now_on'));
+        } elseif (!empty($resp['data']['disable_pending']) || !empty($resp['data']['enabled'])) {
+            $this->flash('info', self::t('dnssec_waiting'));
         } else {
-            $this->flash('success', 'DNSSEC disabled.');
+            $this->flash('success', self::t('dnssec_now_off'));
         }
         return $this->redirectTo('records', $zoneId);
     }
@@ -524,7 +900,7 @@ class PanelDnsEmbeddedDnsManager
      * Returns null if the zone has no provider or the provider doesn't support
      * DNSSEC (any non-2xx response). Callers must guard on null before using.
      *
-     * @return array{enabled: bool, algorithm: string|null, ds_records: string[], last_synced_at: string|null}|null
+     * @return array{enabled: bool, algorithm: string|null, ds_records: string[], last_synced: string, disable_pending: bool}|null
      */
     private function fetchDnssecStatus(int $zoneId): ?array
     {
@@ -546,7 +922,9 @@ class PanelDnsEmbeddedDnsManager
                 'enabled'        => (bool) ($d['enabled'] ?? false),
                 'algorithm'      => (isset($d['algorithm']) && $d['algorithm'] !== '') ? (string) $d['algorithm'] : null,
                 'ds_records'     => is_array($d['ds_records'] ?? null) ? array_values($d['ds_records']) : [],
-                'last_synced_at' => isset($d['last_synced_at']) ? (string) $d['last_synced_at'] : null,
+                'last_synced'    => PanelDnsResellerText::date(is_string($d['last_synced_at'] ?? null) ? $d['last_synced_at'] : null),
+                // DNSSEC-OFF-01: asked to switch off, waiting for the registrar.
+                'disable_pending' => !empty($d['disable_pending']),
             ];
         }
 
@@ -585,30 +963,38 @@ class PanelDnsEmbeddedDnsManager
     {
         $zoneId   = (int) ($_POST['zone_id'] ?? 0);
         // `bind` was the form field's name up to 1.9.2; accept it from a cached page.
-        $zoneText = (string) ($_POST['zone_file'] ?? $_POST['bind'] ?? '');
+        $zoneText = self::typed('zone_file') ?? (string) ($_POST['bind'] ?? '');
+        $keep     = mb_substr(mb_scrub($zoneText, 'UTF-8'), 0, self::IMPORT_MAX_CHARS * 2); // FORM-KEEP-01
 
-        if ($zoneId <= 0) return $this->withFlash('error', 'Pick a zone first.', $this->renderZoneImport());
+        if ($zoneId <= 0) return $this->withFlash('error', self::t('choose_first'), $this->renderZoneImport(0, $keep));
         // SEC-H9: ownership check BEFORE the size cap — a client must not be able to make
         // the module do work for a zone ID they do not own.
         if (!$this->fetchOwnZone($zoneId)) {
-            return $this->withFlash('error', 'Zone not found.', $this->renderZoneImport());
+            return $this->withFlash('error', self::t('not_found'), $this->renderZoneImport(0));
         }
 
         try {
             $payload = self::buildImportPayload($zoneText);
         } catch (\InvalidArgumentException $e) {
-            return $this->withFlash('error', $e->getMessage(), $this->renderZoneImport());
+            return $this->withFlash('error', $e->getMessage(), $this->renderZoneImport($zoneId, $keep));
+        }
+
+        // IMPORT-CONFIRM-01 (v1.10.0): an import can replace what is there, so it is asked first.
+        if ((string) ($_POST['replace_ok'] ?? '') !== '1') {
+            return $this->withFlash('error', self::t('import_tick'),
+                $this->renderZoneImport($zoneId, $keep));
         }
 
         $resp = $this->api->post("/api/v1/zones/{$zoneId}/import", $payload);
 
         if (!$resp['ok']) {
-            return $this->withFlash('error', 'Import failed: ' . $this->apiError($resp), $this->renderZoneImport());
+            return $this->withFlash('error', self::t('import_failed') . ' ' . $this->apiError($resp), $this->renderZoneImport($zoneId, $keep));
         }
 
         $this->forgetDnssecStatus($zoneId);
+        PanelDnsResellerService::forgetSubClientSummary($this->subClientId);
         $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-        $this->flash('success', 'Zone file imported. The records below are what PanelDNS now holds for this zone.');
+        $this->flash('success', self::t('import_done'));
         return $this->redirectTo('records', $zoneId);
     }
 
@@ -622,21 +1008,20 @@ class PanelDnsEmbeddedDnsManager
     public static function buildImportPayload(string $zoneText): array
     {
         if (trim($zoneText) === '') {
-            throw new \InvalidArgumentException('Paste the BIND-format zone file text.');
+            throw new \InvalidArgumentException(self::t('import_empty'));
         }
         // The body is sent as JSON, which refuses invalid UTF-8 (the request went out with
         // no zone_file and PanelDNS answered "required"), and characters are only countable
         // in valid UTF-8.
         if (!mb_check_encoding($zoneText, 'UTF-8')) {
-            throw new \InvalidArgumentException('The zone file is not valid UTF-8 text. Save it as UTF-8 and paste it again.');
+            throw new \InvalidArgumentException(self::t('import_utf8'));
         }
         $chars = mb_strlen($zoneText, 'UTF-8');
         if ($chars > self::IMPORT_MAX_CHARS) {
-            throw new \InvalidArgumentException(sprintf(
-                'Zone file too large (%s characters). PanelDNS accepts up to %s characters per import — split the file and import it in parts.',
-                number_format($chars),
-                number_format(self::IMPORT_MAX_CHARS)
-            ));
+            throw new \InvalidArgumentException(self::t('import_too_large', [
+                'count' => PanelDnsResellerLang::number($chars),
+                'max'   => PanelDnsResellerLang::number(self::IMPORT_MAX_CHARS),
+            ]));
         }
         return ['zone_file' => $zoneText];
     }
@@ -644,24 +1029,39 @@ class PanelDnsEmbeddedDnsManager
     private function doZoneDelete(): array
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
-        if ($zoneId <= 0 || !$this->fetchOwnZone($zoneId)) {
-            return $this->withFlash('error', 'Zone not found.', $this->renderZonesList());
+        $zone   = $zoneId > 0 ? $this->fetchOwnZone($zoneId) : null;
+        if (!$zone) {
+            return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
+        }
+
+        // DELETE-CONFIRM-01 (v1.10.0): the website and email go with the domain's DNS, so
+        // its name has to be typed. Up to 1.9.9 one OK in a browser prompt was enough.
+        $typed = mb_substr(mb_scrub(trim((string) ($_POST['confirm_name'] ?? '')), 'UTF-8'), 0, 253);
+        $name  = strtolower((string) ($zone['name'] ?? ''));
+        if ($name === '' || strtolower(rtrim($typed, '.')) !== $name) {
+            return $this->withFlash('error', self::t('name_mismatch'), $this->renderZoneDelete($zoneId, $typed));
         }
 
         $resp = $this->api->delete("/api/v1/zones/{$zoneId}");
         if (!$resp['ok']) {
-            return $this->withFlash('error', 'Delete failed: ' . $this->apiError($resp), $this->renderZonesList());
+            return $this->withFlash('error', self::t('domain_not_deleted') . ' ' . $this->apiError($resp), $this->renderZonesList());
         }
 
         $this->zonesCache = null;
+        PanelDnsResellerService::forgetSubClientSummary($this->subClientId);
         $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
         // DELETE-WARN-01 (v1.9.7): a 200 can carry a `warning`: deleted in PanelDNS, but its
         // DNS server refused, and PanelDNS's nightly purge retries. Say that, not "deleted".
+        // The warning itself names DNS servers, so it goes to the Activity Log.
         $warning = PanelDnsResellerHooks::responseWarning($resp);
         if ($warning !== null) {
-            $this->flash('warning', 'Zone deleted in PanelDNS, with a warning: ' . $warning);
+            if (function_exists('logActivity')) {
+                logActivity("PanelDNS: zone {$name} was deleted for service #" . (int) ($this->params['serviceid'] ?? 0)
+                    . ', with a warning: ' . substr($warning, 0, 300), (int) ($this->params['userid'] ?? 0));
+            }
+            $this->flash('warning', self::t('domain_removed_later', ['name' => $name]));
         } else {
-            $this->flash('success', 'Zone deleted.');
+            $this->flash('success', self::t('domain_removed', ['name' => $name]));
         }
         return $this->redirectTo('zones');
     }
@@ -670,24 +1070,24 @@ class PanelDnsEmbeddedDnsManager
     {
         $zoneId = (int) ($_POST['zone_id'] ?? 0);
         if (!$this->fetchOwnZone($zoneId)) {
-            return $this->withFlash('error', 'Zone not found.', $this->renderZonesList());
+            return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
+
+        $again = $this->otherFields($zoneId, 0);
+        if ($again !== null) return $again;
 
         try {
             $payload = $this->recordPayloadFromPost();
         } catch (\InvalidArgumentException $e) {
-            $this->flash('error', $e->getMessage());
-            return $this->redirectTo('records', $zoneId);
+            return $this->withFlash('error', $e->getMessage(), $this->renderRecords($zoneId, self::postedRecordForm(0)));
         }
-        $resp = $this->api->post("/api/v1/zones/{$zoneId}/records", $payload);
+        $resp = $this->api->customerWrite('POST', "/api/v1/zones/{$zoneId}/records", $payload);
 
         if (!$resp['ok']) {
-            $this->flash('error', 'Add record failed: ' . $this->apiError($resp));
-        } else {
-            $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-            $this->flash('success', 'Record added.');
+            return $this->withFlash('error', self::t('record_not_added') . ' ' . $this->apiError($resp),
+                $this->renderRecords($zoneId, self::postedRecordForm(0)));
         }
-        return $this->redirectTo('records', $zoneId);
+        return $this->recordSaved($resp, self::t('record_added') . ' ' . self::t('spread'), $zoneId);
     }
 
     private function doRecordUpdate(): array
@@ -695,28 +1095,30 @@ class PanelDnsEmbeddedDnsManager
         $zoneId   = (int) ($_POST['zone_id'] ?? 0);
         $recordId = (int) ($_POST['record_id'] ?? 0);
         if (!$this->fetchOwnZone($zoneId) || $recordId <= 0) {
-            return $this->withFlash('error', 'Record not found.', $this->renderZonesList());
+            return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
+
+        $again = $this->otherFields($zoneId, $recordId);
+        if ($again !== null) return $again;
 
         // FIX-H3 / RATE-CALLS-01: the record-belongs-to-zone check is PanelDNS's own:
         // PATCH /zones/{zone}/records/{record} finds the record WHERE zone_id = {zone}
         // and answers 404 otherwise, and the zone was just verified as this client's.
         // The separate GET of the record that used to precede it was a redundant call.
         try {
-            $payload = $this->recordPayloadFromPost();
+            $payload = $this->recordPayloadFromPost(true);
         } catch (\InvalidArgumentException $e) {
-            $this->flash('error', $e->getMessage());
-            return $this->redirectTo('records', $zoneId);
+            return $this->withFlash('error', $e->getMessage(), $this->renderRecords($zoneId, self::postedRecordForm($recordId)));
         }
-        $resp = $this->api->patch("/api/v1/zones/{$zoneId}/records/{$recordId}", $payload);
+        $resp = $this->api->customerWrite('PATCH', "/api/v1/zones/{$zoneId}/records/{$recordId}", $payload);
 
         if (!$resp['ok']) {
-            $this->flash('error', 'Update failed: ' . $this->apiError($resp));
-        } else {
-            $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-            $this->flash('success', 'Record updated.');
+            // EDIT-MODE-01 (v1.10.0): stay on this record. Up to 1.9.9 the form went back to
+            // "Add a record", so trying again made a second record.
+            return $this->withFlash('error', self::t('record_not_saved') . ' ' . $this->apiError($resp),
+                $this->renderRecords($zoneId, self::postedRecordForm($recordId)));
         }
-        return $this->redirectTo('records', $zoneId);
+        return $this->recordSaved($resp, self::t('record_saved') . ' ' . self::t('spread'), $zoneId);
     }
 
     private function doRecordDelete(): array
@@ -724,17 +1126,30 @@ class PanelDnsEmbeddedDnsManager
         $zoneId   = (int) ($_POST['zone_id'] ?? 0);
         $recordId = (int) ($_POST['record_id'] ?? 0);
         if (!$this->fetchOwnZone($zoneId) || $recordId <= 0) {
-            return $this->withFlash('error', 'Record not found.', $this->renderZonesList());
+            return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
 
         // FIX-H3: DELETE /zones/{zone}/records/{record} is scoped to the zone server-side
         // (404 for a record of another zone) — see doRecordUpdate().
-        $resp = $this->api->delete("/api/v1/zones/{$zoneId}/records/{$recordId}");
+        $resp = $this->api->customerWrite('DELETE', "/api/v1/zones/{$zoneId}/records/{$recordId}");
         if (!$resp['ok']) {
-            $this->flash('error', 'Delete failed: ' . $this->apiError($resp));
+            return $this->withFlash('error', self::t('record_not_deleted') . ' ' . $this->apiError($resp), $this->renderRecords($zoneId));
+        }
+        return $this->recordSaved($resp, self::t('record_deleted') . ' ' . self::t('spread'), $zoneId);
+    }
+
+    /**
+     * APPROVAL-01 (v1.10.0): 202 means PanelDNS has put the change in its approval queue
+     * (the token belongs to an "editor" and approvals are on). Nothing has changed yet, so
+     * it must not say "Record added".
+     */
+    private function recordSaved(array $resp, string $done, int $zoneId): array
+    {
+        $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
+        if ((int) $resp['status'] === 202) {
+            $this->flash('info', self::t('approval_wait'));
         } else {
-            $this->rotateCsrf(); // FIX-M5: rotate token after successful mutation.
-            $this->flash('success', 'Record deleted.');
+            $this->flash('success', $done);
         }
         return $this->redirectTo('records', $zoneId);
     }
@@ -781,40 +1196,30 @@ class PanelDnsEmbeddedDnsManager
         return $this->ownZones()['data'];
     }
 
-    private function recordPayloadFromPost(): array
+    /** RECORD-FORM-01: the posted record for the API. @throws \InvalidArgumentException */
+    private function recordPayloadFromPost(bool $update = false): array
     {
-        // SEC-M02: allowlist record types before forwarding to the API.
-        static $allowed = [
-            'A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA',
-            'PTR', 'TLSA', 'SSHFP', 'HTTPS', 'NAPTR',
-        ];
-        $type = strtoupper(trim((string) ($_POST['type'] ?? 'A')));
-        if (!in_array($type, $allowed, true)) {
-            throw new \InvalidArgumentException(
-                'Invalid record type: ' . htmlspecialchars($type, ENT_QUOTES, 'UTF-8')
-            );
+        $type    = strtoupper(trim((string) self::typed('type')));
+        $content = (string) self::typed('content');
+        if (isset(PanelDnsResellerRecord::GUIDED[$type])) {
+            // One line of raw text wins; then the fields; then a Value sent without either
+            // (the type was changed and JavaScript is off).
+            $raw   = trim((string) self::typed('raw_content'));
+            $parts = self::postedParts($type);
+            if ($raw !== '') {
+                $content = $raw;
+            } elseif ($parts !== null) {
+                $content = PanelDnsResellerRecord::join($type, $parts);
+            }
         }
-        $name    = trim((string) ($_POST['name'] ?? '@'));
-        $content = trim((string) ($_POST['content'] ?? ''));
-
-        // FIX-M3/M4: validate name and content lengths and reject control characters.
-        if (strlen($name) > 253 || preg_match('/[\x00-\x1F\x7F]/', $name)) {
-            throw new \InvalidArgumentException('Record name is invalid or too long.');
-        }
-        if (strlen($content) > 4096 || preg_match('/[\x00\r\n]/', $content)) {
-            throw new \InvalidArgumentException('Record content is invalid or too long.');
-        }
-
-        return array_filter([
-            'name'     => $name,
+        return PanelDnsResellerRecord::payload([
             'type'     => $type,
+            'name'     => self::typed('name'),
             'content'  => $content,
-            // FIX-M4: enforce minimum TTL of 60 seconds server-side (PanelDNS: 60–86400).
-            'ttl'      => min(86400, max(60, (int) ($_POST['ttl'] ?? 3600))),
-            'priority' => isset($_POST['priority']) && $_POST['priority'] !== ''
-                ? (int) $_POST['priority']
-                : null,
-        ], fn ($v) => $v !== null);
+            'ttl'      => self::typed('ttl'),
+            'priority' => self::typed('priority'),
+            'note'     => self::typed('note'),
+        ], $update);
     }
 
     // ── Flash + redirect (full page POST/redirect pattern) ───────────────────
@@ -831,19 +1236,20 @@ class PanelDnsEmbeddedDnsManager
         }
     }
 
+    /** A message for the NEXT page (after a redirect). Plain text: the templates escape it. */
     private function flash(string $type, string $msg): void
     {
         // SEC-L03: avoid @session_start() — masks misconfig and hides session errors.
         $this->ensureSession();
         // FIX-M1: cap flash message length — prevents excessively long API errors
         // from leaking to the client area.
-        $_SESSION['paneldns_flash'] = ['type' => $type, 'msg' => substr((string) $msg, 0, 512)];
+        $_SESSION['paneldns_flash'] = ['type' => $type, 'msg' => mb_substr($msg, 0, 512)];
     }
 
     /** FIX-M17: extract and cap API error strings before use in flash messages. */
-    private function apiError(array $resp, string $fallback = 'unknown'): string
+    private function apiError(array $resp, ?string $fallback = null): string
     {
-        return self::clientError($resp, $fallback, 'embedded:service#' . (int) ($this->params['serviceid'] ?? 0));
+        return self::clientError($resp, $fallback ?? self::t('refused'), 'embedded:service#' . (int) ($this->params['serviceid'] ?? 0));
     }
 
     /** The PanelDNS error text, capped — for the admin's logs only. */
@@ -856,11 +1262,14 @@ class PanelDnsEmbeddedDnsManager
     /**
      * ERR-LEAK-01 (v1.9.6): the text a CLIENT may see for a failed PanelDNS call.
      *
-     * No answer (status 0) or HTTP 5xx: MSG_SERVER_ERROR, with the detail written to the
+     * No answer (status 0) or HTTP 5xx: the text `server_error`, with the detail written to the
      * module log. PanelDNS passes DNS-provider exception text through on those (zone
      * export and import answer 502 with the provider's message), which can name internal
      * hosts, paths and provider responses. Up to 1.9.5 it reached the client verbatim.
-     * A 4xx — validation, quota, a rate limit — is PanelDNS's own wording and is shown.
+     *
+     * CLIENT-TEXT-01 (v1.10.0): a 4xx (validation, a limit, a rate limit) is written for the
+     * reseller, so PanelDnsResellerText::forApiError() puts it in the customer's words. The
+     * original goes to the module log whenever the customer reads something else.
      *
      * @internal public for unit tests; also used for the client SSO error.
      */
@@ -868,13 +1277,13 @@ class PanelDnsEmbeddedDnsManager
     {
         $status = (int) ($resp['status'] ?? 0);
         $detail = (string) ($resp['error'] ?? '');
-        if ($status === 0 || $status >= 500) {
-            if (function_exists('logModuleCall')) {
-                logModuleCall('paneldnsreseller', 'client-error:' . $context, ['status' => $status], substr($detail, 0, 1000), '');
-            }
-            return self::MSG_SERVER_ERROR;
+        $shown  = $status === 0 || $status >= 500
+            ? self::t('server_error')
+            : PanelDnsResellerText::forApiError($resp, $fallback);
+        if ($shown !== $detail && function_exists('logModuleCall')) {
+            logModuleCall('paneldnsreseller', 'client-error:' . $context, ['status' => $status], substr($detail, 0, 1000), '');
         }
-        return substr($detail !== '' ? $detail : $fallback, 0, 256);
+        return $shown;
     }
 
     private function popFlash(): ?array
@@ -886,22 +1295,57 @@ class PanelDnsEmbeddedDnsManager
         return $f;
     }
 
+    /** A message on the page being shown now. */
     private function withFlash(string $type, string $msg, array $renderResult): array
     {
-        $this->flash($type, $msg);
-        $renderResult['vars']['flash'] = ['type' => $type, 'msg' => $msg];
+        $renderResult['vars']['flash'] = ['type' => $type, 'msg' => mb_substr($msg, 0, 512)];
         return $renderResult;
     }
 
-    private function redirectTo(string $action, ?int $zoneId = null): array
+    /**
+     * @internal test seam: called with the URL instead of sending the redirect.
+     * @var null|\Closure
+     */
+    public static $redirect = null;
+
+    /** The address of a DNS page, scrolled to the DNS section. Pure. */
+    public static function pageUrl(int $serviceId, string $action, array $query = []): string
     {
-        // Re-render the destination — WHMCS doesn't support module
-        // returning a redirect array, so we re-render server-side. The
-        // flash carries the success/failure message.
+        return 'clientarea.php?' . http_build_query(['action' => 'productdetails', 'id' => $serviceId, 'customAction' => $action] + $query)
+            . '#dns-manager';
+    }
+
+    /** pageUrl() with WHMCS's System URL in front, when WHMCS gives it. */
+    public static function absolutePageUrl(int $serviceId, string $action): string
+    {
+        $base = PanelDnsResellerWelcomeMail::servicePageUrl($serviceId);
+        $page = self::pageUrl($serviceId, $action);
+        return $base === '' ? $page : substr($base, 0, (int) strpos($base, 'clientarea.php')) . $page;
+    }
+
+    /**
+     * REDIRECT-02 (v1.10.0): after a change, send the browser to the page with a GET, so a
+     * refresh does not send the form again. The message waits in the session. WHMCS has no
+     * return value for this, so the module sends the header itself; WHMCS has not printed
+     * anything when it calls ClientArea. If something else has, the page is rendered here
+     * instead, as it always was up to 1.9.9.
+     */
+    private function redirectTo(string $action, ?int $zoneId = null, array $query = []): array
+    {
+        $url = self::pageUrl((int) $this->params['serviceid'], $action, ($zoneId !== null ? ['zone' => $zoneId] : []) + $query);
+        if (self::$redirect !== null) {
+            (self::$redirect)($url);
+        } elseif (!headers_sent() && PHP_SAPI !== 'cli') {
+            header('Location: ' . $url, true, 303);
+            exit;
+        }
         return match ($action) {
-            'zones'   => $this->renderZonesList(),
-            'records' => $this->renderRecords($zoneId),
-            default   => $this->renderZonesList(),
+            'records'     => $this->renderRecords($zoneId),
+            'scan'        => $this->renderScan($zoneId),
+            'nameservers' => $this->renderNameservers($zoneId),
+            'history'     => $this->renderHistory($zoneId),
+            'redirects'   => $this->renderRedirects($zoneId),
+            default       => $this->renderZonesList(),
         };
     }
 
@@ -935,15 +1379,46 @@ class PanelDnsEmbeddedDnsManager
         $_SESSION[$key] = bin2hex(random_bytes(24));
     }
 
-    private function requireCsrf(): void
+    private function csrfValid(): bool
     {
         // SEC-L03: avoid @session_start() — masks misconfig and hides session errors.
         $this->ensureSession();
         $expected = $_SESSION['paneldns_csrf_' . (int) $this->params['serviceid']] ?? '';
-        $supplied = (string) ($_POST['csrf'] ?? '');
-        if ($expected === '' || !hash_equals($expected, $supplied)) {
-            http_response_code(403);
-            die('CSRF token mismatch. Please return to the previous page and try again.');
-        }
+        $supplied = $_POST['csrf'] ?? '';
+        return is_string($expected) && $expected !== '' && is_string($supplied) && hash_equals($expected, $supplied);
+    }
+
+    /**
+     * FORM-EXPIRED-01 (v1.10.0): a POST without the current security code changes nothing
+     * and shows the form again with a message. Up to 1.9.9 it ended in a bare white page.
+     *
+     * What was typed is put back only when the browser says the form came from this site
+     * (Sec-Fetch-Site), so another site cannot fill in a form for the customer to send.
+     */
+    private function expiredForm(string $action): array
+    {
+        $msg    = self::t('form_expired');
+        $own    = ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'same-origin';
+        $zoneId = (int) ($_POST['zone_id'] ?? 0);
+        $page   = match ($action) {
+            'do-zone-create' => $this->renderZoneCreate($own ? mb_substr(mb_scrub((string) ($_POST['name'] ?? ''), 'UTF-8'), 0, 253) : ''),
+            'do-zone-import' => $this->renderZoneImport($zoneId, $own ? mb_substr(mb_scrub(self::typed('zone_file') ?? '', 'UTF-8'), 0, self::IMPORT_MAX_CHARS * 2) : ''),
+            'do-zone-delete' => $this->renderZoneDelete($zoneId),
+            'do-record-create', 'do-record-update', 'do-record-delete', 'do-dnssec-toggle' => $this->renderRecords(
+                $zoneId,
+                $own && in_array($action, ['do-record-create', 'do-record-update'], true)
+                    ? self::postedRecordForm($action === 'do-record-update' ? (int) ($_POST['record_id'] ?? 0) : 0)
+                    : null
+            ),
+            'do-scan', 'do-scan-add' => $this->renderScan($zoneId),
+            'do-email' => $this->renderEmail($zoneId, $own ? self::postedEmail() : []),
+            'do-nameservers', 'do-ns-check' => $this->renderNameservers($zoneId),
+            'do-undo' => $this->renderHistory($zoneId),
+            'do-redirect-create' => $this->renderRedirects($zoneId, $own ? self::postedRedirect(0) : null),
+            'do-redirect-update' => $this->renderRedirects($zoneId, $own ? self::postedRedirect((int) ($_POST['redirect_id'] ?? 0)) : null),
+            'do-redirect-delete' => $this->renderRedirects($zoneId),
+            default => $this->renderZonesList(),
+        };
+        return $this->withFlash('warning', $msg, $page);
     }
 }

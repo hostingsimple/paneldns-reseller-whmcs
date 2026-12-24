@@ -37,6 +37,20 @@ namespace WHMCS\Authentication {
     }
 }
 
+namespace WHMCS\Module\Server {
+    /** Records what the module registers: https://developers.whmcs.com/provisioning-modules/custom-actions/ */
+    class CustomActionCollection extends \ArrayObject
+    {
+        public function add(object $action): self { $this->append($action); return $this; }
+    }
+
+    class CustomAction
+    {
+        private function __construct(public array $args) {}
+        public static function factory(...$args): self { return new self($args); }
+    }
+}
+
 namespace {
     final class FakeWhmcsUser
     {

@@ -116,6 +116,44 @@ class PanelDnsResellerApi
         return substr(hash('sha256', $this->baseUrl . '|' . $this->mode . '|' . $this->apiKey), 0, 16);
     }
 
+    /** KEY-READ-01: what a PanelDNS reseller API token looks like: `<id>|<secret>`. */
+    const KEY_PATTERN = '/^\d+\|\S+$/';
+
+    /**
+     * KEY-READ-01 (v1.10.0): the API token from a tblservers.accesshash column.
+     *
+     * WHMCS passes a module its Access Hash ready to use, but code that runs without a
+     * service (the daily cron, domain, addon and client hooks) reads the server row itself.
+     * Whether that column is encrypted differs between WHMCS versions, and decrypt() of a
+     * value that was never encrypted gives rubbish. So the value is chosen by its shape:
+     *
+     *   1. the decrypted value, when it is a PanelDNS token (this also decides when both are);
+     *   2. else the stored value, when that is one;
+     *   3. else the decrypted value, when it is at least printable ASCII without spaces.
+     *
+     * '' when none fits: the caller reports "API key unreadable" and calls nothing. Neither
+     * value is ever logged. Up to 1.9.9 the decrypted value was used whatever it was, so on a
+     * WHMCS that stores the field as plain text every background job was refused.
+     */
+    public static function serverKey(string $stored): string
+    {
+        $stored    = trim($stored);
+        $decrypted = '';
+        if ($stored !== '' && function_exists('decrypt')) {
+            try {
+                $value     = decrypt($stored);
+                $decrypted = is_string($value) ? trim($value) : '';
+            } catch (\Throwable $e) { /* not an encrypted value */ }
+        }
+
+        $printable = static fn (string $v): bool => preg_match('/^[\x21-\x7E]+$/D', $v) === 1;
+        $isKey     = static fn (string $v): bool => $printable($v) && preg_match(self::KEY_PATTERN, $v) === 1;
+
+        if ($isKey($decrypted)) return $decrypted;
+        if ($isKey($stored)) return $stored;
+        return $printable($decrypted) ? $decrypted : '';
+    }
+
     // ── Generic HTTP ──────────────────────────────────────────────────────────
 
     public function get(string $path, array $query = []): array
@@ -142,6 +180,45 @@ class PanelDnsResellerApi
     public function delete(string $path): array
     {
         return $this->request('DELETE', $this->baseUrl . $path);
+    }
+
+    /**
+     * ON-BEHALF-01 (v1.10.0): a change of DNS records that the signed-in customer asked for.
+     * PanelDNS notes the header with the change, so its history calls it the customer's own
+     * ("You") and not the reseller's. It is a label only and gives no rights. A PanelDNS that
+     * does not know it ignores it.
+     */
+    public const ON_BEHALF_HEADER = 'X-PanelDNS-On-Behalf-Of: sub-client';
+
+    private bool $onBehalf = false;
+
+    /** @param array|null $body null = no body, as for DELETE */
+    public function customerWrite(string $method, string $path, ?array $body = null): array
+    {
+        $this->onBehalf = true;
+        try {
+            return $this->request(strtoupper($method), $this->baseUrl . $path, $body);
+        } finally {
+            $this->onBehalf = false;
+        }
+    }
+
+    /** The fixed code in `reason` of a refusal, '' when there is none. */
+    public static function reason(array $resp): string
+    {
+        $body = is_string($resp['raw_body'] ?? null) ? json_decode($resp['raw_body'], true) : null;
+        $code = is_array($body) ? ($body['reason'] ?? '') : '';
+        return is_string($code) && preg_match('/^[a-z0-9_]{1,64}\z/', $code) === 1 ? $code : '';
+    }
+
+    /**
+     * QUEUE-FULL-01 (v1.10.0): PanelDNS also answers 429 when too many changes of a zone are
+     * waiting for approval. That is not a rate limit: there is no Retry-After, and waiting a
+     * minute does not help.
+     */
+    public static function isQueueFull(array $resp): bool
+    {
+        return (int) ($resp['status'] ?? 0) === 429 && stripos((string) ($resp['error'] ?? ''), 'pending changes') !== false;
     }
 
     /**
@@ -271,14 +348,24 @@ class PanelDnsResellerApi
     public function summary(): array { return $this->get('/api/v1/summary'); }
     public function nameservers(): array { return $this->get('/api/v1/org/nameservers'); }
 
+    /**
+     * SETUP-CHECK-01 (v1.10.0): GET /api/v1/token — what this token may do and until when.
+     * A PanelDNS without the endpoint answers 404; callers then skip the check.
+     */
+    public function tokenInfo(): array { return $this->get('/api/v1/token'); }
+
     public function createSubClient(array $data): array { return $this->post('/api/v1/sub-clients', $data); }
     public function getSubClient(int $id): array        { return $this->get("/api/v1/sub-clients/{$id}"); }
     public function patchSubClient(int $id, array $d): array { return $this->patch("/api/v1/sub-clients/{$id}", $d); }
     public function deleteSubClient(int $id): array     { return $this->delete("/api/v1/sub-clients/{$id}"); }
     public function subClientSummary(int $id): array    { return $this->get("/api/v1/sub-clients/{$id}/summary"); }
-    public function mintSubClientSsoToken(int $id): array
+    /**
+     * @param int|null $zoneId ZONE-LINK-01 (v1.10.0): the link opens this zone. PanelDNS refuses
+     *   a zone of another sub-client; one that does not know the field opens the zone list.
+     */
+    public function mintSubClientSsoToken(int $id, ?int $zoneId = null): array
     {
-        return $this->post("/api/v1/sub-clients/{$id}/sso-token");
+        return $this->post("/api/v1/sub-clients/{$id}/sso-token", $zoneId !== null ? ['zone_id' => $zoneId] : []);
     }
 
     /**
@@ -310,10 +397,18 @@ class PanelDnsResellerApi
         }
 
         $resp = $this->getAllPages('/api/v1/sub-clients', ['search' => $email], $maxPages);
+        // SECOND-SERVICE-01 (v1.10.0): a customer's further services have the same address;
+        // the account that is found by it is the first one.
+        $further = null;
         foreach ($resp['data'] as $sc) {
-            if (is_array($sc) && strtolower((string) ($sc['email'] ?? '')) === $email) {
+            if (!is_array($sc) || strtolower((string) ($sc['email'] ?? '')) !== $email) continue;
+            if (empty($sc['same_client_as_sub_client_id'])) {
                 return ['ok' => true, 'sub_client' => $sc, 'error' => null, 'status' => (int) $resp['status']];
             }
+            $further ??= $sc;
+        }
+        if ($further !== null && $resp['ok']) {
+            return ['ok' => true, 'sub_client' => $further, 'error' => null, 'status' => (int) $resp['status']];
         }
 
         if (!$resp['ok']) {
@@ -487,12 +582,14 @@ class PanelDnsResellerApi
         }
 
         $retryAfter = null;
-        if ($status === 429) {
-            $retryAfter = self::retryAfterSeconds($res['headers']['retry-after'] ?? null);
+        $decoded = json_decode(is_string($raw) && $raw !== '' ? $raw : 'null', true);
+        $header  = $res['headers']['retry-after'] ?? null;
+        // QUEUE-FULL-01: a full approval queue must not hold up the other calls.
+        if ($status === 429 && ($header !== null || !self::isQueueFull(['status' => 429, 'error' => self::parseError($decoded, 429)]))) {
+            $retryAfter = self::retryAfterSeconds($header);
             self::$blockedUntil[$identity] = time() + $retryAfter;
         }
 
-        $decoded = json_decode(is_string($raw) && $raw !== '' ? $raw : 'null', true);
         $ok = $status >= 200 && $status < 300 && is_array($decoded) && !empty($decoded['ok']);
 
         return [
@@ -526,11 +623,11 @@ class PanelDnsResellerApi
      */
     protected function requestHeaders(): array
     {
-        return [
+        return array_merge([
             'Accept: application/json',
             'Authorization: Bearer ' . $this->apiKey,
             'User-Agent: ' . self::userAgent(),
-        ];
+        ], $this->onBehalf ? [self::ON_BEHALF_HEADER] : []);
     }
 
     /**

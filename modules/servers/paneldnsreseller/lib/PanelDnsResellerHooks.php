@@ -45,6 +45,9 @@
  *  10 Auto-Delete Zone on Domain Expiry   configoption10
  *  11 Termination Grace Period (Days)     configoption11
  *  12 Allow Zones for Domains Not in This Account   configoption12 (ZONE-OWN-02, v1.9.5)
+ *  13 Report Counts as Disk/Bandwidth Usage         configoption13 (USAGE-OPTIN-01, v1.10.0)
+ *  14 DNS Server ID                                 configoption14 (ZONE-SERVER-01, v1.10.0)
+ *  15 Records for New Domains                       configoption15 (DEFAULT-RECORDS-01, v1.10.0)
  *
  * MODULE-NAME-01 (v1.9.3): every query filters on tblproducts.servertype IN SERVERTYPES.
  * Up to 1.9.2 they filtered on 'paneldns_reseller', a name no product carried (WHMCS
@@ -158,6 +161,32 @@ class PanelDnsResellerHooks
     }
 
     /**
+     * NS-CHANGE-01 (v1.10.0): the id of this client's own Active WHMCS domain with exactly
+     * this name, or null (none, or more than one). The same rule as clientDomainStatuses();
+     * throws on a DB error, so callers refuse rather than guess.
+     */
+    public static function clientDomainId(int $userId, string $domain): ?int
+    {
+        $domain = strtolower(trim($domain));
+        if ($userId <= 0 || $domain === '') return null;
+
+        $names = self::domainNames($domain);
+        $ids   = [];
+        foreach (\WHMCS\Database\Capsule::table('tbldomains')
+            ->where('userid', $userId)
+            ->where('status', 'Active')
+            ->whereIn('domain', $names)
+            ->select(['id', 'userid', 'domain', 'status'])
+            ->get() as $row) {
+            if ((int) ($row->userid ?? 0) === $userId && ($row->status ?? '') === 'Active'
+                && in_array(mb_strtolower((string) ($row->domain ?? '')), $names, true)) {
+                $ids[] = (int) ($row->id ?? 0);
+            }
+        }
+        return count($ids) === 1 && $ids[0] > 0 ? $ids[0] : null;
+    }
+
+    /**
      * ZONE-OWN-04: the domain is (or has just become) the client's: a tbldomains row of
      * theirs in a live status. Pending Transfer counts only when the caller is the
      * transfer-completed hook, which is WHMCS saying the transfer is done.
@@ -215,6 +244,8 @@ class PanelDnsResellerHooks
                     'tblservers.port as server_port',
                     'tblproducts.configoption9 as auto_create',
                     'tblproducts.configoption10 as auto_delete',
+                    'tblproducts.configoption14 as dns_server_id',
+                    'tblproducts.configoption15 as default_records',
                 ])
                 ->orderBy('tblhosting.id')
                 ->get();
@@ -234,7 +265,12 @@ class PanelDnsResellerHooks
             $api = self::apiForServer($service);
 
             if ($action === 'create') {
-                $resp = $api->createZone($domain, $subClientId);
+                $resp = self::createZone($api, $domain, $subClientId, [
+                    'dns_server_id'   => $service->dns_server_id ?? '',
+                    'default_records' => $service->default_records ?? '',
+                    'service_id'      => (int) $service->service_id,
+                    'user_id'         => $userId,
+                ]);
                 if (!($resp['ok'] ?? false)) {
                     // FIX-M20: cap API error strings in logActivity to prevent log injection.
                     logActivity("PanelDNS: auto-create zone {$domain} for sub-client {$subClientId} failed: " . substr((string) ($resp['error'] ?? 'unknown'), 0, 200));
@@ -261,6 +297,252 @@ class PanelDnsResellerHooks
             // SEC-L06: log class only — exception messages may contain PII or SQL fragments.
             logActivity('PanelDNS domain hook error (' . get_class($e) . ')');
         }
+    }
+
+    /**
+     * ZONE-SERVER-01 / DEFAULT-RECORDS-01 (v1.10.0): every zone this module creates goes
+     * through here: the client area, a registered or transferred domain, a new order.
+     *
+     * PanelDNS puts a new zone on the organisation's default DNS server; the product's "DNS
+     * Server ID" overrides that. A zone that comes back with provider_id null is on no DNS
+     * server: it is saved but nothing answers for it, so staff are told and the caller
+     * shows the customer "not live yet" (zoneIsLive()). Up to 1.9.9 the module neither sent
+     * a server nor looked, so such a zone was reported as created and stayed dead.
+     *
+     * @param array{dns_server_id?:mixed, default_records?:mixed, service_id?:int, user_id?:int} $opts
+     * @return array the API response of POST /api/v1/zones
+     */
+    public static function createZone(PanelDnsResellerApi $api, string $domain, int $subClientId, array $opts): array
+    {
+        $serviceId = (int) ($opts['service_id'] ?? 0);
+        $userId    = (int) ($opts['user_id'] ?? 0);
+
+        $wanted = trim((string) ($opts['dns_server_id'] ?? ''));
+        $server = self::parseId($wanted);
+        if ($wanted !== '' && $server === null) {
+            logActivity('PanelDNS: the product of service #' . $serviceId . ' has a "DNS Server ID" that is not a number.'
+                . ' The default DNS server is used instead.', $userId);
+        }
+
+        $resp = $api->createZone($domain, $subClientId, ['provider_id' => $server]);
+        if (!($resp['ok'] ?? false)) {
+            if ($server !== null && (int) ($resp['status'] ?? 0) === 404) {
+                logActivity("PanelDNS: {$domain} was not added for service #{$serviceId}: the product's \"DNS Server ID\""
+                    . " ({$server}) is not a DNS server this PanelDNS organisation can use.", $userId);
+            }
+            return $resp;
+        }
+
+        // CREATE-WARN-01 (v1.10.0): a 201 can say that records of the PanelDNS zone template
+        // were refused. Up to 1.9.9 nobody heard about it.
+        $warnings = self::createWarnings($resp);
+        if ($warnings !== []) {
+            logActivity("PanelDNS: {$domain} (service #{$serviceId}) was added, with a warning: "
+                . substr(implode(' ', $warnings), 0, 600), $userId);
+        }
+
+        if (!self::zoneIsLive($resp)) {
+            logActivity("PanelDNS: {$domain} (service #{$serviceId}) was added but is on no DNS server, so it does not"
+                . ' answer yet. Set a default DNS server in PanelDNS (or a "DNS Server ID" on the product), then put this'
+                . " zone on a server in PanelDNS. The product's records for new domains were not added.", $userId);
+            return $resp;
+        }
+
+        $zoneId = (int) ($resp['data']['id'] ?? 0);
+        if ($zoneId > 0) {
+            self::addDefaultRecords($api, $zoneId, $domain, (string) ($opts['default_records'] ?? ''), $serviceId, $userId);
+        }
+        return $resp;
+    }
+
+    /**
+     * CREATE-WARN-01: the `warnings` list of a created zone (records that were not added).
+     * The separate `warning` is "on no DNS server", which zoneIsLive() covers.
+     *
+     * @return string[]
+     */
+    public static function createWarnings(array $resp): array
+    {
+        $body = ($resp['ok'] ?? false) ? json_decode((string) ($resp['raw_body'] ?? ''), true) : null;
+        $list = is_array($body) && is_array($body['warnings'] ?? null) ? $body['warnings'] : [];
+        return array_values(array_filter(array_map(static fn ($w) => is_string($w) ? trim($w) : '', $list), static fn (string $w) => $w !== ''));
+    }
+
+    /** ZONE-SERVER-01: false when a created primary zone is on no DNS server. */
+    public static function zoneIsLive(array $resp): bool
+    {
+        $zone = is_array($resp['data'] ?? null) ? $resp['data'] : [];
+        // An older PanelDNS that leaves the field out says nothing either way.
+        return !array_key_exists('provider_id', $zone)
+            || $zone['provider_id'] !== null
+            || ($zone['kind'] ?? 'primary') === 'secondary';
+    }
+
+    /** DEFAULT-RECORDS-01: more lines than this are ignored (one API call each). */
+    const DEFAULT_RECORDS_MAX = 20;
+
+    /** DEFAULT-RECORDS-01: the types a "Records for New Domains" line can have. */
+    const DEFAULT_RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA'];
+
+    /**
+     * DEFAULT-RECORDS-01: the product's "Records for New Domains", one per line:
+     *
+     *   @ A 203.0.113.10
+     *   www CNAME @
+     *   @ MX 10 mail.@
+     *   @ TXT v=spf1 mx ~all
+     *
+     * In the value of a CNAME, MX, NS or SRV, `@` (alone or after a dot) is the domain.
+     * Blank lines and lines starting with # or ; are skipped.
+     *
+     * @return array{records: list<array<string,mixed>>, errors: list<string>}
+     * @internal public for unit tests.
+     */
+    public static function parseDefaultRecords(string $text, string $domain): array
+    {
+        $records = [];
+        $errors  = [];
+        foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $i => $line) {
+            $line = trim(html_entity_decode($line, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            if ($line === '' || $line[0] === '#' || $line[0] === ';') continue;
+            $n = $i + 1;
+
+            $parts = preg_split('/\s+/', $line, 3) ?: [];
+            $type  = strtoupper($parts[1] ?? '');
+            $value = trim($parts[2] ?? '');
+            if ($value === '' || !in_array($type, self::DEFAULT_RECORD_TYPES, true)) {
+                $errors[] = "line {$n} is not \"name type value\"";
+                continue;
+            }
+            $record = ['name' => $parts[0], 'type' => $type, 'content' => $value, 'ttl' => 3600];
+
+            if ($type === 'MX' || $type === 'SRV') {
+                if (preg_match('/^(\d{1,5})\s+(.+)$/', $value, $m) !== 1 || (int) $m[1] > 65535) {
+                    $errors[] = "line {$n} needs a priority before the value";
+                    continue;
+                }
+                $record['priority'] = (int) $m[1];
+                $record['content']  = $m[2];
+            }
+            if (in_array($type, ['CNAME', 'MX', 'NS', 'SRV'], true)) {
+                $record['content'] = (string) preg_replace('/(^|[.\s])@$/', '${1}' . $domain, $record['content']);
+            } elseif ($type === 'TXT' && preg_match('/^"([^"]*)"$/', $record['content'], $m) === 1) {
+                $record['content'] = $m[1];
+            }
+
+            if (count($records) >= self::DEFAULT_RECORDS_MAX) {
+                $errors[] = 'only the first ' . self::DEFAULT_RECORDS_MAX . ' records are used';
+                break;
+            }
+            $records[] = $record;
+        }
+        return ['records' => $records, 'errors' => $errors];
+    }
+
+    /**
+     * DEFAULT-RECORDS-01: add the product's records to a new zone. A record the zone
+     * already has (from a PanelDNS template) is fine. Problems go to the Activity Log and
+     * never undo the zone.
+     */
+    private static function addDefaultRecords(PanelDnsResellerApi $api, int $zoneId, string $domain, string $text, int $serviceId, int $userId): void
+    {
+        if (trim($text) === '') return;
+
+        $parsed   = self::parseDefaultRecords($text, $domain);
+        $problems = $parsed['errors'];
+        foreach ($parsed['records'] as $r) {
+            $resp = $api->post("/api/v1/zones/{$zoneId}/records", $r);
+            if ($resp['ok'] ?? false) continue;
+            $body = json_decode((string) ($resp['raw_body'] ?? ''), true);
+            if (is_array($body) && ($body['reason'] ?? null) === 'duplicate_record') continue;
+
+            $problems[] = $r['name'] . ' ' . $r['type'] . ': ' . substr((string) ($resp['error'] ?? 'unknown error'), 0, 120);
+            if (in_array((int) ($resp['status'] ?? 0), [0, 401, 403, 429], true)) {
+                $problems[] = 'the rest were not tried';
+                break;
+            }
+        }
+        if ($problems !== []) {
+            logActivity("PanelDNS: {$domain} (service #{$serviceId}) was added, but not all of the product's \"Records for"
+                . ' New Domains" were: ' . substr(implode('; ', $problems), 0, 600), $userId);
+        }
+    }
+
+    /**
+     * MANAGE-DNS-01 (v1.10.0): the "Manage DNS" address for a domain on the client domain
+     * page, or null. Only for an Active domain of this client, and only when it is clear
+     * which of their active DNS services it belongs to (the only one, or the one ordered
+     * with it). Database only; the page behind it does the checks and the API calls.
+     *
+     * @return array{url:string, domain:string, service_id:int}|null
+     */
+    public static function manageLinkForDomain(int $userId, int $domainId): ?array
+    {
+        if ($userId <= 0 || $domainId <= 0) return null;
+
+        $row = \WHMCS\Database\Capsule::table('tbldomains')
+            ->where('id', $domainId)
+            ->where('userid', $userId)
+            ->select(['domain', 'status', 'orderid'])
+            ->first();
+        if (!$row || (string) $row->status !== 'Active') return null;
+
+        $services = \WHMCS\Database\Capsule::table('tblhosting')
+            ->join('tblproducts', 'tblhosting.packageid', '=', 'tblproducts.id')
+            ->where('tblhosting.userid', $userId)
+            ->where('tblhosting.domainstatus', 'Active')
+            ->whereIn('tblproducts.servertype', self::SERVERTYPES)
+            ->select(['tblhosting.id as service_id', 'tblhosting.orderid as order_id', 'tblhosting.dedicatedip as sub_client_id'])
+            ->orderBy('tblhosting.id')
+            ->get()
+            ->all();
+
+        $service = self::theOneService(
+            array_values(array_filter($services, fn (object $s) => self::parseId($s->sub_client_id ?? null) !== null)),
+            (int) ($row->orderid ?? 0)
+        );
+        if ($service === null) return null;
+
+        $domain = strtolower(trim((string) $row->domain));
+        return [
+            'url'        => 'clientarea.php?action=productdetails&id=' . (int) $service->service_id
+                . '&customAction=domain&dnsdomain=' . rawurlencode($domain) . '#dns-manager',
+            'domain'     => $domain,
+            'service_id' => (int) $service->service_id,
+        ];
+    }
+
+    /** The only service in $services, or the only one of order $orderId, or null. */
+    private static function theOneService(array $services, int $orderId): ?object
+    {
+        if (count($services) <= 1) return $services[0] ?? null;
+        if ($orderId <= 0) return null;
+        $same = array_values(array_filter($services, fn (object $s) => (int) ($s->order_id ?? 0) === $orderId));
+        return count($same) === 1 ? $same[0] : null;
+    }
+
+    /**
+     * OWN-DOMAINS-01 (v1.10.0): the client's Active domains, for the "Add" list. The same
+     * rule as the ownership check on a create (ZONE-OWN-01), which still runs.
+     *
+     * @return string[] lower-cased, sorted
+     */
+    public static function activeDomains(int $userId, int $limit = 200): array
+    {
+        if ($userId <= 0) return [];
+        $rows = \WHMCS\Database\Capsule::table('tbldomains')
+            ->where('userid', $userId)
+            ->where('status', 'Active')
+            ->select(['domain'])
+            ->orderBy('domain')
+            ->limit($limit)
+            ->get();
+        $out = [];
+        foreach ($rows as $row) {
+            $name = strtolower(trim((string) ($row->domain ?? '')));
+            if ($name !== '') $out[] = $name;
+        }
+        return array_values(array_unique($out));
     }
 
     /**
@@ -298,11 +580,9 @@ class PanelDnsResellerHooks
             ->whereIn('domain', self::domainNames($domain))
             ->orderBy('id', 'desc')
             ->value('orderid');
-        if ($orderId > 0) {
-            $sameOrder = array_values(array_filter($candidates, fn (object $s) => (int) ($s->order_id ?? 0) === $orderId));
-            if (count($sameOrder) === 1) {
-                return $sameOrder[0];
-            }
+        $sameOrder = self::theOneService($candidates, $orderId);
+        if ($sameOrder !== null) {
+            return $sameOrder;
         }
 
         $ids = implode(', ', array_map(fn (object $s) => '#' . (int) $s->service_id, $candidates));
@@ -347,10 +627,15 @@ class PanelDnsResellerHooks
     }
 
     /**
-     * ADDON-ZONES-01 (v1.9.6): the only predefined-addon names that grant zones, e.g.
-     * "PanelDNS +10 Zones". The whole name must match; there is no fallback.
+     * ADDON-ZONES-01 (v1.9.6): the only predefined-addon names that grant zones. The whole
+     * name must match; there is no fallback.
+     *
+     * ADDON-NAME-01 (v1.10.0): a customer sees this name in the cart and on invoices, so
+     * any words may come before "+N Zones": "Extra DNS +10 Zones", "Acme DNS +10 Zones" or,
+     * as before, "PanelDNS +10 Zones". "+10 Domains" works too. Only addons on a service of
+     * this module are read. The name must still END in "+N Zones".
      */
-    const ZONE_PACK_PATTERN = '/^\s*PanelDNS\s*\+\s*(\d{1,5})\s*zones?\s*$/i';
+    const ZONE_PACK_PATTERN = '/^(?:[^+]*[^+\s])?\s*\+\s*(\d{1,5})\s*(?:zones?|domains?)\s*$/iu';
 
     /**
      * ADDON-ZONES-01: while an addon hook runs, the state the addon is moving to
@@ -758,7 +1043,7 @@ class PanelDnsResellerHooks
 
     /**
      * Build a reseller-mode PanelDnsResellerApi from a joined server row.
-     * Expects ->server_hostname, ->server_key (encrypted accesshash),
+     * Expects ->server_hostname, ->server_key (tblservers.accesshash as stored),
      * ->server_secure, ->server_port.
      */
     private static function apiForServer(object $service): PanelDnsResellerApi
@@ -778,13 +1063,21 @@ class PanelDnsResellerHooks
             throw new \RuntimeException('paneldnsreseller: server hostname resolves to a private/reserved IP address.');
         }
 
+        // KEY-READ-01: decrypted or as stored, whichever is the token.
+        $key = PanelDnsResellerApi::serverKey((string) ($service->server_key ?? ''));
+        if ($key === '') {
+            logActivity('PanelDNS: API key unreadable for server ' . substr((string) $service->server_hostname, 0, 100)
+                . ". Enter the API token in the server's Access Hash again and save it.");
+            throw new \RuntimeException('paneldnsreseller: API key unreadable.');
+        }
+
         $baseUrl = ($secure ? 'https' : 'http')
             . '://' . $service->server_hostname
             . ($port && !in_array($port, [80, 443], true) ? ':' . $port : '');
 
         return new PanelDnsResellerApi(
             $baseUrl,
-            function_exists('decrypt') ? decrypt($service->server_key) : (string) $service->server_key,
+            $key,
             PanelDnsResellerApi::MODE_RESELLER,
             $secure
         );

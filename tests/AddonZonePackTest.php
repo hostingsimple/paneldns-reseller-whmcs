@@ -6,7 +6,7 @@ use WHMCS\Database\Capsule;
 require_once __DIR__ . '/../modules/servers/paneldnsreseller/paneldnsreseller.php'; // paneldnsreseller_ChangePackage
 
 /**
- * ADDON-ZONES-01 (v1.9.6): only "PanelDNS +N Zones" addons grant zones, and the zone
+ * ADDON-ZONES-01 (v1.9.6): only "… +N Zones" addons grant zones, and the zone
  * limit is recomputed (product limit + active zone packs), never adjusted.
  *
  * Up to 1.9.5 every addon attached to the DNS service added the number in its name, or 5
@@ -130,7 +130,7 @@ final class AddonZonePackTest extends TestCase
     // ── Which addons count ─────────────────────────────────────────────────────
 
     /** @dataProvider addonNameProvider */
-    public function test_only_panel_dns_zone_pack_names_grant_zones(string $name, int $zones): void
+    public function test_only_names_ending_in_a_zone_count_grant_zones(string $name, int $zones): void
     {
         $this->assertSame($zones, PanelDnsResellerHooks::zonePackSize($name), $name);
     }
@@ -146,7 +146,14 @@ final class AddonZonePackTest extends TestCase
             'number, no PanelDNS'   => ['Extra 25 Zones', 0],
             'zone word, no pattern' => ['DNS Zone Pack (+5)', 0],
             'trailing text'         => ['PanelDNS +10 Zones Bundle', 0],
-            'leading text'          => ['Cheap PanelDNS +10 Zones', 0],
+            // ADDON-NAME-01 (v1.10.0): customers read the name, so it need not say PanelDNS.
+            'the reseller\'s name'   => ['Acme DNS +10 Zones', 10],
+            'leading text'          => ['Cheap PanelDNS +10 Zones', 10],
+            'domains'               => ['Extra DNS +10 Domains', 10],
+            'only the size'         => ['+5 Zones', 5],
+            'two sizes'             => ['+5 Zones +10 Zones', 0],
+            'glued number'          => ['Pack 1+10 Zones', 10],
+            'too large'             => ['DNS +100000 Zones', 0],
             'no number'             => ['PanelDNS Zone Pack', 0],
         ];
     }

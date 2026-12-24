@@ -33,6 +33,8 @@ final class NameserversEffectiveTest extends TestCase
         Capsule::reset();
         PanelDnsResellerApi::resetRateLimitState();
         $GLOBALS['__local_api'] = [];
+        $GLOBALS['__local_api_handler'] = WhmcsLocalApi::answer(...);
+        $GLOBALS['__activity_log'] = [];
         $_SESSION = [];
         $_POST = [];
         $_GET = [];
@@ -40,6 +42,7 @@ final class NameserversEffectiveTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($GLOBALS['__local_api_handler']);
         PanelDnsResellerService::$apiFactory = null;
         \WHMCS\Cache\Store::clear();
         Capsule::reset();
@@ -114,7 +117,7 @@ final class NameserversEffectiveTest extends TestCase
         $this->provisioningApi();
         $this->assertSame('success', PanelDnsResellerService::run('createAccount', $this->params()));
 
-        [, $vars] = $GLOBALS['__local_api'][0];
+        $vars = array_column($GLOBALS['__local_api'], 1, 0)['SendEmail'] ?? [];
         $this->assertSame("ns1.platform.test\nns2.platform.test", $vars['customvars']['paneldns_nameservers']);
 
         $notes = array_values(array_filter(
@@ -182,7 +185,7 @@ final class NameserversEffectiveTest extends TestCase
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_SESSION['paneldns_csrf_500'] = 'tok';
-        $_POST = ['csrf' => 'tok', 'zone_id' => '9'];
+        $_POST = ['csrf' => 'tok', 'zone_id' => '9', 'confirm_name' => 'example.com'];
         $api = (new FakeApi())
             ->on('GET', '/api/v1/zones/9', FakeApi::json(200, ['ok' => true, 'data' => ['id' => 9, 'name' => 'example.com', 'sub_client_id' => 42]]))
             ->on('DELETE', '/api/v1/zones/9', FakeApi::json(200, $deleteBody))
@@ -196,14 +199,16 @@ final class NameserversEffectiveTest extends TestCase
             'warning' => 'The DNS server refused to delete example.com. PanelDNS deleted it and will retry.']);
 
         $this->assertSame('warning', $out['vars']['flash']['type']);
-        $this->assertStringContainsString('refused to delete example.com', $out['vars']['flash']['msg']);
+        // CLIENT-TEXT-01 (v1.10.0): the warning names DNS servers, so it goes to the staff log.
+        $this->assertSame('example.com was removed. It may take until tomorrow to disappear everywhere.', $out['vars']['flash']['msg']);
+        $this->assertStringContainsString('refused to delete example.com', implode("\n", $GLOBALS['__activity_log']));
     }
 
     public function test_a_clean_delete_still_says_deleted(): void
     {
         $out = $this->deleteZone(['ok' => true, 'data' => null]);
 
-        $this->assertSame(['type' => 'success', 'msg' => 'Zone deleted.'], $out['vars']['flash']);
+        $this->assertSame(['type' => 'success', 'msg' => 'example.com was removed.'], $out['vars']['flash']);
     }
 
     public function test_response_warning_reads_only_successful_bodies(): void

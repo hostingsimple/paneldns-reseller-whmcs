@@ -1,91 +1,122 @@
-{assign var=current_page value="zones"}
-<div style="max-width:1000px;margin:24px auto;">
+<div class="dnsm" id="dns-manager" lang="{$dns_t.html_lang|escape}">
+<style>{$ui_css nofilter}</style>
 
-{* ── DNS nav (inlined; Smarty include paths inside WHMCS modules are fragile) *}
-<div style="display:flex;gap:2px;border-bottom:1px solid #d1d5db;margin-bottom:18px;flex-wrap:wrap;">
-    <a href="clientarea.php?action=productdetails&id={$service_id}" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Overview</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;background:#fff;border-color:#d1d5db;color:#0891b2;font-weight:600;position:relative;top:1px;">DNS Zones</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-create" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Add Zone</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-import" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Import (BIND)</a>
-</div>
-{if $flash}<div style="background:{if $flash.type=='success'}#dcfce7;border:1px solid #86efac;color:#15803d{elseif $flash.type=='warning'}#fef3c7;border:1px solid #fcd34d;color:#92400e{else}#fee2e2;border:1px solid #fca5a5;color:#991b1b{/if};padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">{$flash.msg|escape}</div>{/if}
+    {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
+    <nav class="dnsm-nav" aria-label="{$dns_t.nav_label|escape}">
+        <ul class="nav nav-tabs">
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">{$dns_t.nav_service|escape}</a></li>
+            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.nav_domains|escape}</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">{$dns_t.nav_import|escape}</a></li>
+        </ul>
+    </nav>
 
-{if $error}
-<div style="background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">{$error|escape}</div>
-{/if}
+    {if $flash}
+        <div class="alert alert-{if $flash.type == 'success'}success{elseif $flash.type == 'warning'}warning{elseif $flash.type == 'info'}info{else}danger{/if}"
+             role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
+    {/if}
 
-{if $zones_truncated}
-<div style="background:#fef3c7;border:1px solid #fbbf24;color:#92400e;padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">
-    Showing the first {$zones|@count} of {$zones_total|escape} zones.
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=sso" style="color:#0891b2;">Open the full DNS portal</a> to see them all.
-</div>
-{/if}
-
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;font-size:18px;color:#111827;">Your DNS Zones</h2>
-        <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-create"
-           style="background:#0891b2;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;">
-            + Add Zone
-        </a>
+    <div class="dnsm-head">
+        <h2>{$dns_t.your_domains|escape}</h2>
+        {if !$error && !$at_limit}
+            <a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-create#dns-manager">{$dns_t.add_domain|escape}</a>
+        {/if}
     </div>
 
-    {if $zones|@count == 0}
-        <div style="text-align:center;padding:40px 0;color:#9ca3af;font-size:14px;">
-            No zones yet. <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-create" style="color:#0891b2;">Add your first zone</a>
-            or <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-import" style="color:#0891b2;">import from a BIND file</a>.
+    {if $error}
+        <div class="alert alert-danger" role="alert">
+            <p>{$error|escape}</p>
+            <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.try_again|escape}</a>
         </div>
     {else}
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
-            <thead>
-                <tr style="border-bottom:1px solid #e5e7eb;">
-                    <th style="text-align:left;padding:10px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Zone</th>
-                    <th style="text-align:left;padding:10px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Status</th>
-                    <th style="text-align:right;padding:10px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Last sync</th>
-                    <th style="padding:10px 12px;"></th>
-                </tr>
-            </thead>
-            <tbody>
-            {foreach $zones as $zone}
-                <tr style="border-bottom:1px solid #f3f4f6;">
-                    <td style="padding:12px;">
-                        <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=records&zone={$zone.id}"
-                           style="color:#0891b2;text-decoration:none;font-weight:600;">
-                            {$zone.name|escape}
-                        </a>
-                    </td>
-                    <td style="padding:12px;">
-                        {if $zone.status=='active'}
-                            <span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:600;">active</span>
-                        {else}
-                            <span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;font-size:11px;font-weight:600;">{$zone.status|escape}</span>
-                        {/if}
-                    </td>
-                    <td style="padding:12px;text-align:right;color:#6b7280;font-size:12.5px;">{if $zone.last_synced_at}{$zone.last_synced_at|escape}{else}—{/if}</td>
-                    <td style="padding:12px;text-align:right;">
-                        <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=records&zone={$zone.id}" style="color:#0891b2;text-decoration:none;font-size:13px;font-weight:500;margin-right:10px;">Manage</a>
-                        {* TPL-ATTR-01 (v1.9.6): the name travels in an HTML-escaped data attribute.
-                           {$zone.name|json_encode} put literal double quotes inside this
-                           double-quoted attribute, which ended it early: the handler was a syntax
-                           error and the form submitted with no confirmation. *}
-                        <form method="POST" action="clientarea.php?action=productdetails&id={$service_id}&customAction=do-zone-delete" style="display:inline;"
-                              data-zone-name="{$zone.name|escape}"
-                              onsubmit="return confirm('Delete the entire zone ' + this.getAttribute('data-zone-name') + '? This cannot be undone.');">
+        {if $zones_limit > 0}
+            <p>{$dns_t.domains_used_of|replace:':used':$zones_total|replace:':limit':$zones_limit|escape}</p>
+        {/if}
+        {if $at_limit}
+            <div class="alert alert-info">{$dns_t.limit_reached|replace:':limit':$zones_limit|escape} {if isset($packagesupgrade) && $packagesupgrade}<a class="alert-link" href="upgrade.php?type=package&amp;id={$service_id|escape}">{$dns_t.upgrade|escape}</a>{else}{$dns_t.limit_contact|escape}{/if}</div>
+        {/if}
+
+        {* SEARCH-01: a plain GET form, so it works without JavaScript. *}
+        {if $show_search}
+            <form method="get" action="clientarea.php#dns-manager" role="search" class="dnsm-search">
+                <input type="hidden" name="action" value="productdetails">
+                <input type="hidden" name="id" value="{$service_id|escape}">
+                <input type="hidden" name="customAction" value="zones">
+                <div class="dnsm-search-text">
+                    <label for="dnsm-q">{$dns_t.find_domain|escape}</label>
+                    <input type="search" class="form-control" id="dnsm-q" name="dnsq" value="{$dns_search|escape}" maxlength="100" autocapitalize="none" spellcheck="false">
+                </div>
+                <button type="submit" class="btn btn-default">{$dns_t.search|escape}</button>
+            </form>
+            {if $dns_search}
+                <p role="status">{if $zones_total == 1}{$dns_t.one_domain_found|escape}{else}{$dns_t.domains_found|replace:':count':$zones_total|escape}{/if} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.show_all|escape}</a></p>
+            {/if}
+        {/if}
+
+        {if $zones|@count == 0}
+            <p>{if $dns_search}{$dns_t.search_no_domains|escape}{elseif $pager.page > 1}{$dns_t.page_no_domains|escape}{else}{$dns_t.no_domains|escape}{/if}</p>
+        {else}
+            <table class="table" role="table" aria-label="{$dns_t.your_domains|escape}">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th role="columnheader" scope="col">{$dns_t.domain|escape}</th>
+                        <th role="columnheader" scope="col">{$dns_t.status|escape}</th>
+                        <th role="columnheader" scope="col">{$dns_t.last_checked|escape}</th>
+                        <th role="columnheader" scope="col" class="dnsm-actions-cell">{$dns_t.actions|escape}</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                {foreach $zones as $zone}
+                    <tr role="row">
+                        <td role="cell" data-label="{$dns_t.domain|escape}">
+                            <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager"><strong>{$zone.name|escape}</strong></a>
+                        </td>
+                        <td role="cell" data-label="{$dns_t.status|escape}">
+                            {if !$zone.live}
+                                {$dns_t.not_live|escape}<div class="dnsm-help">{$dns_t.not_live_help|escape}</div>
+                            {else}
+                                {$zone.state.label|escape}{if $zone.state.help}<div class="dnsm-help">{$zone.state.help|escape}</div>{/if}
+                            {/if}
+                        </td>
+                        <td role="cell" data-label="{$dns_t.last_checked|escape}">{if $zone.last_checked}{$zone.last_checked|escape}{else}{$dns_t.not_yet|escape}{/if}</td>
+                        <td role="cell" class="dnsm-actions-cell">
+                            <div class="dnsm-actions">
+                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager" aria-label="{$dns_t.manage_name|replace:':name':$zone.name|escape}">{$dns_t.manage|escape}</a>
+                                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-delete&amp;zone={$zone.id|escape}#dns-manager" aria-label="{$dns_t.delete_name|replace:':name':$zone.name|escape}">{$dns_t.delete|escape}</a>
+                            </div>
+                        </td>
+                    </tr>
+                {/foreach}
+                </tbody>
+            </table>
+        {/if}
+        {if $pager.pages > 1}
+            <nav class="dnsm-pager" aria-label="{$dns_t.domain_pages|escape}">
+                {if $pager.prev}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.prev|escape}#dns-manager">{$dns_t.previous|escape}</a>{/if}
+                <span>{$dns_t.page_of|replace:':pages':$pager.pages|replace:':page':$pager.page|escape}</span>
+                {if $pager.next}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.next|escape}#dns-manager">{$dns_t.next|escape}</a>{/if}
+            </nav>
+        {/if}
+
+        {if !$at_limit && $available|@count > 0}
+            <section class="dnsm-section" aria-labelledby="dnsm-available">
+                <h3 id="dnsm-available">{$dns_t.other_domains|escape}</h3>
+                <p>{$dns_t.other_domains_help|escape}</p>
+                <ul class="dnsm-list">
+                {foreach $available as $domain}
+                    <li>
+                        <span>{$domain|escape}</span>
+                        <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-zone-create#dns-manager">
                             <input type="hidden" name="csrf" value="{$csrf|escape}">
-                            <input type="hidden" name="zone_id" value="{$zone.id}">
-                            <button type="submit" style="background:none;border:none;color:#dc2626;font-size:13px;cursor:pointer;font-weight:500;">Delete</button>
+                            {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+                            <input type="hidden" name="name" value="{$domain|escape}">
+                            <button type="submit" class="btn btn-default btn-sm" aria-label="{$dns_t.add_name|replace:':name':$domain|escape}">{$dns_t.add|escape}</button>
                         </form>
-                    </td>
-                </tr>
-            {/foreach}
-            </tbody>
-        </table>
+                    </li>
+                {/foreach}
+                </ul>
+            </section>
+        {/if}
     {/if}
-</div>
 
-<div style="margin-top:14px;text-align:center;font-size:12px;color:#9ca3af;">
-    Need advanced features like monitors, templates, or DNSSEC?
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=sso" style="color:#0891b2;">Open the full DNS portal →</a>
-</div>
-
+<script>{$ui_js nofilter}</script>
 </div>

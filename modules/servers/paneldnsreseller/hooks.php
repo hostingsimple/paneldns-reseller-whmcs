@@ -22,6 +22,7 @@ require_once __DIR__ . '/lib/PanelDnsApi.php';
 require_once __DIR__ . '/lib/DriftSync.php';
 require_once __DIR__ . '/lib/PanelDnsResellerMigration.php';
 require_once __DIR__ . '/lib/PanelDnsResellerHooks.php';
+require_once __DIR__ . '/lib/PanelDnsResellerLang.php'; // LANG-01
 
 /**
  * MODULE-NAME-01: migrate products/servers still stored under the pre-1.9.3 module names
@@ -91,7 +92,7 @@ add_hook('DomainDelete', 1, function (array $vars) {
 
 /**
  * ADDON-01 / ADDON-ZONES-01 (v1.9.6): re-apply the sub-client's zone limit when a
- * PanelDNS zone-pack addon ("PanelDNS +N Zones") changes state. The limit is recomputed
+ * zone-pack addon ("Extra DNS +N Zones") changes state. The limit is recomputed
  * from the product limit plus the service's active zone packs, through the module's own
  * ChangePackage, so the order of events cannot make it drift. Every addon hook passes
  * 'id' (tblhostingaddons.id), 'serviceid' and 'addonid' at the top level.
@@ -160,6 +161,53 @@ add_hook('DailyCronJob', 1, function () {
         if (function_exists('logActivity')) {
             logActivity('PanelDNS grace period cron crashed: ' . get_class($e));
         }
+    }
+});
+
+/**
+ * MANAGE-DNS-01 (v1.10.0): "Manage DNS" on the customer's domain page and in its menu.
+ * Customers look for DNS under Domains, not under the DNS product. No API call here: the
+ * link opens the DNS service's page, which checks the domain, the service and the user.
+ *
+ * ClientAreaDomainDetailsOutput passes `domain` (\WHMCS\Domain\Domain) and prints the
+ * returned HTML: https://developers.whmcs.com/hooks-reference/output/
+ */
+add_hook('ClientAreaDomainDetailsOutput', 1, function (array $vars) {
+    try {
+        $domain = $vars['domain'] ?? null;
+        $client = is_object($domain) ? (int) ($domain->userid ?? $domain->clientId ?? 0) : 0;
+        $link   = $client > 0 ? PanelDnsResellerHooks::manageLinkForDomain($client, (int) ($domain->id ?? 0)) : null;
+        if ($link === null) return '';
+        $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        PanelDnsResellerLang::forClient([], $client);
+        return '<p><a class="btn btn-default btn-outline-primary" href="' . $e($link['url']) . '">'
+            . $e(PanelDnsResellerLang::t('manage_dns_for', ['name' => $link['domain']])) . '</a></p>';
+    } catch (\Throwable $e) {
+        logActivity('PanelDNS domain page hook error (' . get_class($e) . ')');
+        return '';
+    }
+});
+
+/**
+ * MANAGE-DNS-01: the same link in the domain page's side menu.
+ * https://developers.whmcs.com/themes/sidebars/ — a missing panel is null, so on a theme
+ * without this one nothing is added.
+ */
+add_hook('ClientAreaPrimarySidebar', 1, function ($sidebar) {
+    try {
+        if (($_GET['action'] ?? '') !== 'domaindetails' || !is_object($sidebar)) return;
+        $panel = $sidebar->getChild('Domain Details Management');
+        if ($panel === null || !class_exists('\\WHMCS\\Authentication\\CurrentUser')) return;
+        $client = (new \WHMCS\Authentication\CurrentUser())->client();
+        $id     = $_GET['id'] ?? $_GET['domainid'] ?? '';
+        $link   = $client && is_string($id) && ctype_digit($id)
+            ? PanelDnsResellerHooks::manageLinkForDomain((int) $client->id, (int) $id)
+            : null;
+        if ($link === null) return;
+        PanelDnsResellerLang::forClient([], (int) $client->id);
+        $panel->addChild('Manage DNS')->setLabel(PanelDnsResellerLang::t('manage_dns'))->setUri($link['url'])->setOrder(100);
+    } catch (\Throwable $e) {
+        logActivity('PanelDNS domain menu hook error (' . get_class($e) . ')');
     }
 });
 

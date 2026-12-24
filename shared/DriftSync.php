@@ -39,10 +39,19 @@
  * the operator module (paneldnsplatform), whose own drift sync now reconciles only its
  * services. Up to 1.9.2 both copies reconciled both modules' services.
  *
- * Called from hooks.php on the DailyCronJob hook. Throttled to 100
- * services per run; the next cron picks up where we left off via
- * last_synced_at ordering. A full WHMCS install with thousands of
- * paneldns services therefore reconciles fully over a few days.
+ * DRIFT-MARK-01 (v1.10.0): when case 1 stamps a WHMCS service Suspended, the module notes
+ * it with SUSPENDED_MARKER. If the sub-client is active again later, that service was not
+ * suspended by WHMCS, so it is reported to staff and PanelDNS is NOT suspended again
+ * (case 3 is for suspensions WHMCS made). WHMCS's status is still never lifted here. The
+ * marker goes when WHMCS runs its own Suspend, Unsuspend, Terminate or Create, or when the
+ * service is Active again.
+ *
+ * DRIFT-CURSOR-01 (v1.10.0): called from hooks.php on the DailyCronJob hook, at most
+ * MAX_PER_RUN services per run, in order of service id. The last id is kept in
+ * tblconfiguration (CURSOR_SETTING), the next run continues after it and starts again at
+ * the beginning when it reaches the end, so every service is checked in turn. Up to 1.9.9
+ * the order was tblhosting.lastupdate, which only changes when a status is written, so a
+ * larger install had the same 100 services checked every day.
  */
 
 if (!defined('WHMCS')) {
@@ -69,6 +78,12 @@ class PanelDnsResellerDriftSync
     /** DRIFT-404-01: the admin-notes marker on a service whose sub-client was not found. */
     const NOT_FOUND_MARKER = '[paneldns-drift:not-found]';
 
+    /** DRIFT-MARK-01: on a service this sync (not WHMCS) marked Suspended. */
+    const SUSPENDED_MARKER = '[paneldns-drift:suspended-by-sync]';
+
+    /** DRIFT-CURSOR-01: tblconfiguration.setting holding the last service id looked at. */
+    const CURSOR_SETTING = 'paneldnsreseller_drift_cursor';
+
     /**
      * DRIFT-SOT-01 (as paneldns-whmcs DRIFT-TRUTH-01): the WHMCS statuses drift sync may
      * write, least to most restrictive. It only moves a service rightwards. A status not
@@ -91,25 +106,8 @@ class PanelDnsResellerDriftSync
         $stats = ['checked' => 0, 'drift_fixed' => 0, 'reported' => 0, 'errors' => 0, 'flagged' => 0, 'skipped' => 0];
 
         try {
-            // Only this module's services AND status != Terminated.
-            $rows = \WHMCS\Database\Capsule::table('tblhosting')
-                ->join('tblproducts', 'tblhosting.packageid', '=', 'tblproducts.id')
-                // MODULE-NAME-01 (v1.9.3): WHMCS stores the module FOLDER name here; the
-                // module is now `paneldnsreseller` (the old `paneldns-reseller` is not a
-                // valid WHMCS module name). Legacy spellings are matched until migrated.
-                ->whereIn('tblproducts.servertype', self::SERVERTYPES)
-                ->whereNotIn('tblhosting.domainstatus', ['Terminated', 'Cancelled', 'Fraud'])
-                ->select(
-                    'tblhosting.id as service_id',
-                    'tblhosting.domainstatus',
-                    'tblhosting.dedicatedip as paneldns_id',
-                    'tblhosting.server as server_id',
-                    'tblhosting.notes',
-                    'tblproducts.servertype'
-                )
-                ->orderBy('tblhosting.lastupdate', 'asc')
-                ->limit(self::MAX_PER_RUN)
-                ->get();
+            $cursor = self::readCursor();
+            $rows   = self::nextServices($cursor);
         } catch (\Throwable $e) {
             // FIX-H9: never leak exception messages — they may contain SQL or credentials.
             return ['error' => get_class($e) . ' (see activity log)'];
@@ -121,10 +119,12 @@ class PanelDnsResellerDriftSync
         $notFound = [];
         $stopped  = [];
 
+        $last = $cursor;
         foreach ($rows as $row) {
             $sid = (int) $row->server_id;
             if (isset($stopped[$sid])) {
                 $stats['skipped']++;
+                $last = (int) $row->service_id;
                 continue;
             }
             try {
@@ -134,6 +134,7 @@ class PanelDnsResellerDriftSync
                     self::log('drift sync stopped early: PanelDNS rate limit', $stats);
                     break;
                 }
+                $last = (int) $row->service_id;
                 $stats['checked']++;
 
                 if ($outcome === 'fixed') {
@@ -145,6 +146,10 @@ class PanelDnsResellerDriftSync
                     $stopped[$sid] = 'auth';
                     self::log("drift sync stopped for server #{$sid}: PanelDNS refused the API token (HTTP 401/403)."
                         . " No service was changed. Check the server's Access Hash.");
+                } elseif ($outcome === 'no_key') {
+                    $stopped[$sid] = 'no_key';
+                    self::log("drift sync skipped server #{$sid}: API key unreadable. No service was changed."
+                        . " Enter the API token in the server's Access Hash again and save it.");
                 } elseif ($outcome === 'not_found') {
                     $notFound[$sid][] = $row;
                 }
@@ -159,11 +164,14 @@ class PanelDnsResellerDriftSync
                     $stopped[$sid] = 'not_found';
                 }
             } catch (\Throwable $e) {
+                $last = (int) $row->service_id; // one broken service must not hold up the rest
                 $stats['errors']++;
                 // SEC-M8: log class only — getMessage() may contain SQL, credentials, or file paths
                 self::log("drift sync exception on service #{$row->service_id}: " . get_class($e));
             }
         }
+
+        self::saveCursor($cursor, $last);
 
         foreach ($notFound as $sid => $list) {
             $seen = (int) ($answered[$sid] ?? 0);
@@ -180,6 +188,133 @@ class PanelDnsResellerDriftSync
 
         self::log("drift sync complete", $stats);
         return $stats;
+    }
+
+    /**
+     * DRIFT-CURSOR-01: the next MAX_PER_RUN services after $cursor, then from the start.
+     *
+     * @return list<object>
+     */
+    private static function nextServices(int $cursor): array
+    {
+        $rows = self::servicesQuery()->where('tblhosting.id', '>', $cursor)
+            ->orderBy('tblhosting.id', 'asc')->limit(self::MAX_PER_RUN)->get()->all();
+
+        $room = self::MAX_PER_RUN - count($rows);
+        if ($cursor > 0 && $room > 0) {
+            foreach (self::servicesQuery()->where('tblhosting.id', '<=', $cursor)
+                ->orderBy('tblhosting.id', 'asc')->limit($room)->get() as $row) {
+                $rows[] = $row;
+            }
+        }
+        return array_values($rows);
+    }
+
+    /**
+     * RESYNC-01: reconcile one service now (the "Resync Status" button). Same rules and same
+     * results as a daily run; the cursor is not moved.
+     *
+     * @return string see reconcile()
+     */
+    public static function runOne(int $serviceId): string
+    {
+        try {
+            $row = self::servicesQuery()->where('tblhosting.id', $serviceId)->first();
+            return $row ? self::reconcile($row) : 'skip';
+        } catch (\Throwable $e) {
+            self::log('resync failed for #' . $serviceId . ': ' . get_class($e));
+            return 'error';
+        }
+    }
+
+    /** This module's services that are not ended. */
+    private static function servicesQuery()
+    {
+        return \WHMCS\Database\Capsule::table('tblhosting')
+            ->join('tblproducts', 'tblhosting.packageid', '=', 'tblproducts.id')
+            // MODULE-NAME-01 (v1.9.3): WHMCS stores the module FOLDER name here; the
+            // module is now `paneldnsreseller` (the old `paneldns-reseller` is not a
+            // valid WHMCS module name). Legacy spellings are matched until migrated.
+            ->whereIn('tblproducts.servertype', self::SERVERTYPES)
+            ->whereNotIn('tblhosting.domainstatus', ['Terminated', 'Cancelled', 'Fraud'])
+            ->select(
+                'tblhosting.id as service_id',
+                'tblhosting.domainstatus',
+                'tblhosting.dedicatedip as paneldns_id',
+                'tblhosting.username',
+                'tblhosting.server as server_id',
+                'tblhosting.notes',
+                'tblproducts.servertype'
+            );
+    }
+
+    /** DRIFT-CURSOR-01: the last service id of the previous run; 0 = start. */
+    private static function readCursor(): int
+    {
+        $v = \WHMCS\Database\Capsule::table('tblconfiguration')
+            ->where('setting', self::CURSOR_SETTING)->value('value');
+        return is_scalar($v) && ctype_digit((string) $v) ? (int) $v : 0;
+    }
+
+    private static function saveCursor(int $old, int $new): void
+    {
+        if ($new === $old) return;
+        try {
+            $exists = \WHMCS\Database\Capsule::table('tblconfiguration')
+                ->where('setting', self::CURSOR_SETTING)->exists();
+            if ($exists) {
+                \WHMCS\Database\Capsule::table('tblconfiguration')
+                    ->where('setting', self::CURSOR_SETTING)->update(['value' => (string) $new]);
+            } else {
+                \WHMCS\Database\Capsule::table('tblconfiguration')
+                    ->insert(['setting' => self::CURSOR_SETTING, 'value' => (string) $new]);
+            }
+        } catch (\Throwable $e) {
+            self::log('drift sync could not save its position (' . get_class($e) . '); the next run repeats this one.');
+        }
+    }
+
+    /**
+     * DRIFT-MARK-01: the notes without the suspended-by-sync marker.
+     *
+     * @internal public for the module's Suspend/Unsuspend/Terminate/Create and unit tests.
+     */
+    public static function withoutSuspendedMarker(string $notes): string
+    {
+        $m = preg_quote(self::SUSPENDED_MARKER, '/');
+        // The marker's own line, or the marker alone if someone typed next to it.
+        $notes = (string) preg_replace('/(^|\r?\n)[ \t]*' . $m . '[ \t]*(?=\r?\n|$)/', '', $notes);
+        return ltrim(str_replace(self::SUSPENDED_MARKER, '', $notes), "\r\n");
+    }
+
+    /** DRIFT-MARK-01: forget that the sync suspended this service: WHMCS has now decided. */
+    public static function clearSuspendedMarker(int $serviceId): void
+    {
+        if ($serviceId <= 0) return;
+        try {
+            $notes = (string) \WHMCS\Database\Capsule::table('tblhosting')->where('id', $serviceId)->value('notes');
+            if (!str_contains($notes, self::SUSPENDED_MARKER)) return;
+            \WHMCS\Database\Capsule::table('tblhosting')
+                ->where('id', $serviceId)
+                ->update(['notes' => self::withoutSuspendedMarker($notes)]);
+        } catch (\Throwable $e) {
+            self::log("could not clear the drift marker of service #{$serviceId}: " . get_class($e));
+        }
+    }
+
+    /**
+     * SYNC-ID-01 (v1.10.0): WHMCS's Server Sync can match an account by domain, username or a
+     * custom field only, so the sub-client id is copied to the Username field, which this
+     * module does not use. Dedicated IP stays the only place an id is read from.
+     */
+    private static function copyIdToUsername($row, int $subClientId): void
+    {
+        if (!property_exists($row, 'username') || (string) $row->username === (string) $subClientId) return;
+        try {
+            \WHMCS\Database\Capsule::table('tblhosting')
+                ->where('id', (int) $row->service_id)
+                ->update(['username' => (string) $subClientId]);
+        } catch (\Throwable $e) { /* the next run tries again */ }
     }
 
     /**
@@ -253,7 +388,7 @@ class PanelDnsResellerDriftSync
     }
 
     /**
-     * @return string 'fixed' | 'reported' | 'none' | 'not_found' | 'auth' | 'rate_limited' | 'error' | 'skip'
+     * @return string 'fixed' | 'reported' | 'none' | 'not_found' | 'auth' | 'no_key' | 'rate_limited' | 'error' | 'skip'
      */
     private static function reconcile($row): string
     {
@@ -264,6 +399,7 @@ class PanelDnsResellerDriftSync
         // Build server params for the module's API client.
         $serverParams = self::loadServerParams((int) $row->server_id);
         if (!$serverParams) return 'skip';
+        if ($serverParams['serveraccesshash'] === '') return 'no_key'; // KEY-READ-01
 
         if (self::$apiFactory !== null) {
             $api = (self::$apiFactory)($serverParams, $row);
@@ -306,8 +442,25 @@ class PanelDnsResellerDriftSync
         $safeWhmcs  = htmlspecialchars($whmcsStatus,  ENT_QUOTES, 'UTF-8');
         $reason     = "drift: upstream={$safeRemote} whmcs={$safeWhmcs}";
 
+        self::copyIdToUsername($row, $subClientId);
+
+        // DRIFT-MARK-01: a marker on an Active service is out of date.
+        $marked = str_contains((string) ($row->notes ?? ''), self::SUSPENDED_MARKER);
+        if ($marked && $whmcsStatus === 'Active') {
+            self::clearSuspendedMarker($serviceId);
+            $marked = false;
+        }
+
         $action = self::decide($whmcsStatus, $remoteStatus);
         if ($action === null) return 'none';
+
+        if ($action === 'upstream:suspend' && $marked) {
+            self::log('drift reported, not applied: this service was marked Suspended because PanelDNS had its'
+                . ' sub-client suspended, and the sub-client is active again. Unsuspend the service in WHMCS if it'
+                . ' should run, or suspend it there to suspend the sub-client too',
+                ['service_id' => $serviceId, 'sub_client_id' => $subClientId, 'reason' => $reason]);
+            return 'reported';
+        }
 
         if ($action === 'upstream:suspend') {
             // DRIFT-SOT-01: WHMCS suspended this service; PanelDNS follows WHMCS.
@@ -372,9 +525,8 @@ class PanelDnsResellerDriftSync
                 'serverhostname'   => $s->hostname,
                 'serverport'       => $s->secure ? 443 : 80,
                 'serversecure'     => (bool) $s->secure,
-                // SEC-H01: accesshash is stored encrypted in tblservers; decrypt
-                // before use. Matches PanelDnsResellerHooks::apiForServer() pattern.
-                'serveraccesshash' => function_exists('decrypt') ? decrypt($s->accesshash) : (string) $s->accesshash,
+                // KEY-READ-01: decrypted or as stored, whichever is the token.
+                'serveraccesshash' => PanelDnsResellerApi::serverKey((string) ($s->accesshash ?? '')),
             ];
         } catch (\Throwable $e) {
             return null;
@@ -384,12 +536,17 @@ class PanelDnsResellerDriftSync
     private static function updateWhmcsStatus(int $serviceId, string $newStatus, string $reason): void
     {
         try {
-            \WHMCS\Database\Capsule::table('tblhosting')
-                ->where('id', $serviceId)
-                ->update([
-                    'domainstatus' => $newStatus,
-                    'lastupdate'   => date('Y-m-d H:i:s'),
-                ]);
+            $update = [
+                'domainstatus' => $newStatus,
+                'lastupdate'   => date('Y-m-d H:i:s'),
+            ];
+            if ($newStatus === 'Suspended') { // DRIFT-MARK-01
+                $kept = self::withoutSuspendedMarker(
+                    (string) \WHMCS\Database\Capsule::table('tblhosting')->where('id', $serviceId)->value('notes')
+                );
+                $update['notes'] = ($kept !== '' ? rtrim($kept) . "\n" : '') . self::SUSPENDED_MARKER;
+            }
+            \WHMCS\Database\Capsule::table('tblhosting')->where('id', $serviceId)->update($update);
             self::log("drift fixed", ['service_id' => $serviceId, 'to' => $newStatus, 'reason' => $reason]);
         } catch (\Throwable $e) {
             // SEC-M8: log class only — getMessage() may contain SQL or credentials

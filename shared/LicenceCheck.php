@@ -110,9 +110,9 @@ class PanelDnsResellerLicenceCheck
      *   - Actionable (tells them WHERE to fix it)
      *   - Specific (which subscription state, when expires)
      *
-     * T1.3: structured message with a reactivation URL pulled from the
-     * addon module's configured value (operator sets it in
-     * Setup → Addon Modules → PanelDNS → Reactivation URL).
+     * T1.3: structured message with a reactivation URL, when the PanelDNS addon module is
+     * installed in the same WHMCS and has one. LICENCE-TEXT-01 (v1.10.0): this module has no
+     * such setting of its own, so the message no longer sends staff looking for it.
      */
     public static function gateOrError(PanelDnsResellerApi $api, string $requiredModule): ?string
     {
@@ -164,7 +164,7 @@ class PanelDnsResellerLicenceCheck
         // SEC-L04: escape the URL before embedding in the banner — value comes from DB.
         $action = $reactivationUrl
             ? 'Reactivate at: ' . htmlspecialchars($reactivationUrl, ENT_QUOTES, 'UTF-8')
-            : 'Reactivate at: your PanelDNS billing page (set the Reactivation URL in Setup → Addon Modules → PanelDNS).';
+            : 'Reactivate at: your PanelDNS account, under Billing.';
 
         $expiry = $expiresAt
             ? "Subscription expired: {$expiresAt}"

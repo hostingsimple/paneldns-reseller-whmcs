@@ -4,6 +4,170 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.10.0] — 2026-12-24
+
+Everything a reseller needs to sell with this module and a customer needs to use it: the
+customer pages are rebuilt, and the setup path says what is missing. It works with older
+PanelDNS versions; what needs a newer one is marked.
+
+> **Before you upgrade, check the names of your product addons.** Every addon whose name ends in
+> **`+N Zones`** or **`+N Domains`**, whatever comes before it, now adds N domains to the DNS
+> service it is on. Up to 1.9.9 only `PanelDNS +N Zones` did. If you have an addon for something
+> else with such a name, rename it first.
+
+After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Test Connection** once.
+
+### Added
+
+- **Setup check (SETUP-CHECK-01).** Test Connection, and **Check Setup** on a service, now say
+  what needs attention: missing token scopes, days left on the token, no default DNS server, no
+  welcome email template. They fail only for what stops the module: an unreadable or refused
+  token, one limited to selected domains, or one without the `sub_clients` scopes. The token
+  details need a PanelDNS that has `GET /api/v1/token`; an older one skips them.
+- **The customer's own domains (OWN-DOMAINS-01, ORDER-DOMAIN-01).** Customers see the other active
+  domains on their account with an **Add** button. The domain of a new order is added at once
+  when it is Active on the client's account and **Auto-Create Zone** is on.
+- **Copy the records a domain has now (SCAN-01).** The customer presses a button, the module asks
+  DNS for the common names and types of that domain, and shows what it found with tick boxes.
+  Nothing is added before the customer confirms, and the page says that DNS cannot list every
+  record. A lookup stops after about 8 seconds and 50 records, and stays inside the domain.
+- **Change the nameservers with one button (NS-CHANGE-01).** For a domain that is Active on the
+  customer's own WHMCS account and live on a DNS server: the page shows the old and new
+  nameservers and asks for a confirmation, then WHMCS changes them at the registrar. Users who
+  are not the account owner need the permission to manage domains. For any other domain the page
+  says what to enter where. **Check now** says whether the domain points here yet.
+- **Google Workspace and Microsoft 365 (EMAIL-SETUP-01).** The customer sees every change before it is
+  made. An SPF record that exists is extended; there is never a second one. Microsoft's mail
+  server name is different for every customer, so the page asks for it.
+- **A form for each record type (RECORD-FORM-01).** SRV, CAA, TLSA and SSHFP have a field for each
+  part, with one line as the other choice. New: ALIAS records, where PanelDNS allows them, and
+  wrong values are explained before they are sent. It works without JavaScript.
+- **Notes on records (RECORD-NOTE-01).** This is the comment of the record in PanelDNS, which your
+  team, the customer and the PanelDNS portal share. Notes you keep on a domain are not shown.
+- **Change history with undo (HISTORY-01).** For each domain: what changed in the last 90 days, when,
+  and whether it was the customer, your team or automatic. Undo puts a record back unless it has
+  changed since; the page says why when it cannot. Changes customers make here are marked as
+  theirs. Needs a PanelDNS that has `GET /api/v1/zones/{id}/changes`; an older one hides it.
+- **Web redirects of a domain (REDIRECTS-01),** where the PanelDNS plan includes them: add, change, switch
+  off and delete.
+- **Certificate end date and DNS lookups (ZONE-INFO-01)** on the records page, where PanelDNS and the
+  plan give them.
+- **"Open in DNS control panel" on a domain (ZONE-LINK-01)** opens the portal at that domain.
+- **A second DNS service for the same client (SECOND-SERVICE-01).** It gets its own account, domains and
+  limits, and opens only from WHMCS. The WHMCS client ID decides, never the email. After an
+  unclear answer, Create looks for the account before it makes another. An older PanelDNS gives
+  the "upgrade the existing service" message as before.
+- **Seven languages (LANG-01, LANG-02).** All customer texts are in `lang/`: English, Spanish, French,
+  German, Portuguese, Simplified and Traditional Chinese, chosen by the language of the
+  customer's WHMCS account. All but English are machine translated.
+- **Counts for WHMCS Usage Billing (METRICS-01):** DNS domains and DNS records per service. A count that
+  could not be read is not reported. Nothing is charged until you set a price.
+- **Domains and records for staff (STAFF-VIEW-01).** A link on the service page in the admin area
+  shows them, to read only, with links to PanelDNS.
+- **Search and pages (SEARCH-01)** for long lists of domains and records, by name, value, note or
+  type. It works without JavaScript.
+- **"Manage DNS" where customers look (MANAGE-DNS-01).** On each domain's page, in its menu, and in
+  the service's quick actions (WHMCS 8.5+).
+- **Product option "Records for New Domains" (`configoption15`, DEFAULT-RECORDS-01).** Records added
+  to every new domain, for example your web and mail server.
+- **Product option "DNS Server ID" (`configoption14`, ZONE-SERVER-01).** Puts the new domains of a
+  product on a chosen DNS server. Blank uses the default server of your PanelDNS organisation.
+- **Product option "Report Counts as Disk/Bandwidth Usage" (`configoption13`), off by default
+  (USAGE-OPTIN-01).** The figures are counts (zones as disk, records as bandwidth), while WHMCS
+  shows these fields as MB and bills them when a product has Overages Billing on. Nothing is
+  written, and PanelDNS is not called, until a product ticks it. A ticked product with
+  Overages Billing on is still skipped, with an Activity Log line. Untick the option before
+  turning Overages Billing on, and clear the old figures: counts already written stay in WHMCS.
+
+### Changed
+
+- **New customer pages.** They use the classes of the WHMCS theme (Twenty-One, Nexus, Six) and work
+  at 360 px, with the keyboard and with a screen reader. Deleting a domain or a record has its own
+  page; a domain is deleted only when its name is typed, and an import asks for a confirmation.
+- **The client area no longer names PanelDNS (CLIENT-TEXT-01).** That covers the login button (now
+  "Open DNS control panel"), every page and message, the page source and downloaded zone files.
+  Messages from the API are put in the customer's words; the original is in the module log.
+- **The welcome email links to the service page (WELCOME-LINK-01),** not to a sign-in link that
+  stopped working after 60 seconds. New merge fields `{$dns_manage_url}`, `{$dns_nameservers}`,
+  `{$dns_portal_url}` and `{$dns_soa_email}`; the old ones still work. INSTALL.md has the text to
+  paste.
+- **Zone-pack addons can carry your own brand:** any name ending in `+N Zones` or `+N Domains`, not
+  only `PanelDNS +N Zones`.
+- INSTALL.md: tokens expire and how to renew them, product type *Other*, what customers see of the
+  server hostname, and that a suspension does not take domains offline.
+
+- **The sign-in button of the server opens your own PanelDNS (ADMIN-SSO-01).** WHMCS offers it for a
+  server, where there is no customer to sign in as, so **Login to PanelDNS as Client** always
+  failed. It is now **Open PanelDNS**. To see a customer's control panel, use **Open DNS control
+  panel** on the service.
+- **The service tab for staff (ADMIN-TAB-01)** says what to do when the token lacks a scope or the
+  service has no account yet. Dates are readable and the status colours have enough contrast.
+
+### Fixed
+
+- **An ordered limit that is not a number could remove the limit (ORDER-ZERO-01).** For the
+  Configurable Options `Zone Limit` and `Max Records Per Zone`, 0, a blank, a negative number or
+  other text now gives the limit of the product. To sell "no limit", use the value `unlimited`;
+  a zone-pack addon does not change it. Numbers work as before.
+- **A priority could not be removed (PRIORITY-CLEAR-01).** A record changed from MX or SRV to another
+  type kept it.
+- **Resync Status only emptied a cache (RESYNC-01).** It now compares this service with PanelDNS, by the
+  rules of the daily check, and says what it found.
+- **Warnings that came with a new domain were dropped (CREATE-WARN-01).** They are in the Activity Log,
+  and the customer is asked to check the list.
+- **The licence message named a WHMCS page this module does not have (LICENCE-TEXT-01).**
+- **Quotes in a value could be saved as `&quot;` (INPUT-ENC-01)** if WHMCS passes form fields on with
+  HTML codes in them.
+- **A new domain could be saved on no DNS server without anyone knowing (ZONE-SERVER-01).** The domain
+  is kept, the Activity Log says so, and the customer reads that it is not live yet.
+- **Test Connection failed for a token stored as plain text (KEY-READ-01).** WHMCS decrypts the Access
+  Hash for some calls and not for others. The module now recognises the token either way, in the
+  daily jobs too, and says "API key unreadable" instead of sending something that is not a token.
+- **Test Connection returned a string (TESTCONN-01)** where WHMCS expects an array.
+- **A missing email template or a failed send was silent.** It is now in the Activity Log, and
+  **Resend Welcome Email** says why.
+- **A refused form lost what was typed, an edit turned into a new record, and a refresh sent the form
+  again (FORM-KEEP-01, EDIT-MODE-01, REDIRECT-02).** A form that was open too long now says so.
+- **The Bulk Sync button never appeared (BULK-BUTTON-01).** It was offered through a function WHMCS
+  does not have. It is now a button on every service, needs the admin permission "Perform Server
+  Operations", and uses the options of the order and the active addons for the limits.
+- **Server Sync matched no service (SYNC-ID-01).** The module now returns the fields WHMCS documents
+  and keeps the sub-client ID in the service's Username too, replacing what was there: on Create,
+  and in the daily run for existing services.
+- **The record total was compared with the limit of a single domain (RECORD-LIMIT-01).** The total now
+  stands alone, and each domain shows its own count. At the domain limit customers get an upgrade
+  link instead of a form that fails.
+- **Locked records had buttons that failed, and editing an ALIAS record could turn it into an A
+  record (RECORD-LOCK-01).** They now say why they are locked, and the type is kept.
+- **Turning DNSSEC off (DNSSEC-OFF-01):** customers are told to remove the DS record at their registrar
+  first, and read "Waiting for your registrar" while PanelDNS waits for it.
+- **"Record added" was shown for a change that waits for approval (APPROVAL-01).** It now says "Sent for
+  approval".
+- **Some WHMCS service passwords made the order fail (NO-PASSWORD-01).** The password is no longer sent.
+- **The daily status check looked at the same 100 services every day (DRIFT-CURSOR-01).** It continues
+  where the last run stopped.
+- **A service the daily check had suspended was suspended in PanelDNS again after it was lifted there
+  (DRIFT-MARK-01).** The check marks such a service and reports the difference instead.
+- **`UsageUpdate` had no effect (USAGE-SRV-01).** WHMCS calls it once a day per server, with
+  server details only, and expects the module to write `tblhosting`. The module looked for
+  one service's id and returned an array nothing reads. It now finds the Active and
+  Suspended services of this module on that server (stored under the current or a legacy module
+  name), reads each sub-client's summary and writes `diskusage`, `disklimit`, `bwusage`,
+  `bwlimit` and `lastupdate`. A failed reading leaves the service as it was, never 0, and does
+  not stop the rest. Calls are paced at 50 a minute, at most 150 services per server
+  per day; a larger server is covered in turn. A 429, a refused key or three connection
+  failures in a row stop the run.
+
+### Tests
+
+914 tests, 46,463 assertions (435 tests before); most of the assertions compare the languages. New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+`ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `RecordFormTest`,
+`DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest`, `UsageUpdateTest`, `ZonePagesTest`,
+`SecondServiceTest`, `StaffViewTest`, `MetricsTest` and `LanguageTest`. The page tests render the real
+templates, and one feeds every template hostile values. Tests of the old pages, texts, email and server button now expect the new ones.
+
+---
+
 ## [1.9.9] — 2026-12-15
 
 ### Fixed — the User-Agent said 0.1.0 (UA-VERSION-01)

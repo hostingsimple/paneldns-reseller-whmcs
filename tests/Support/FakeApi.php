@@ -8,7 +8,7 @@
  */
 final class FakeApi extends PanelDnsResellerApi
 {
-    /** @var list<array{method:string, path:string, query:array, body:?array}> */
+    /** @var list<array{method:string, path:string, query:array, body:?array, pin:mixed, headers:list<string>}> */
     public array $calls = [];
 
     /** @var list<array{0:string,1:string,2:mixed}> */
@@ -69,7 +69,8 @@ final class FakeApi extends PanelDnsResellerApi
         $parts = parse_url($url);
         $path  = $parts['path'] ?? '/';
         parse_str($parts['query'] ?? '', $query);
-        $this->calls[] = ['method' => strtoupper($method), 'path' => $path, 'query' => $query, 'body' => $body, 'pin' => $this->pin];
+        $this->calls[] = ['method' => strtoupper($method), 'path' => $path, 'query' => $query, 'body' => $body, 'pin' => $this->pin,
+            'headers' => $this->requestHeaders()];
 
         foreach (array_reverse($this->routes) as [$m, $p, $resp]) {
             if ($m === strtoupper($method) && $p === $path) {

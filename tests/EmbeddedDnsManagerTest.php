@@ -106,7 +106,8 @@ final class EmbeddedDnsManagerTest extends TestCase
         return FakeApi::json(200, ['ok' => true, 'data' => $rows, 'meta' => ['page' => $page, 'per_page' => 50, 'total' => $total]]);
     }
 
-    public function test_zone_list_shows_every_zone_not_just_the_first_50(): void
+    /** SEARCH-01 (v1.10.0): 50 on a page, and a second page instead of one long list. */
+    public function test_zone_list_reaches_every_zone_not_just_the_first_50(): void
     {
         self::startSession();
         $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -115,10 +116,17 @@ final class EmbeddedDnsManagerTest extends TestCase
         $out = (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500]))->handle('zones');
 
         $this->assertSame('templates/client/zones-list', $out['templatefile']);
-        $this->assertCount(73, $out['vars']['zones']);
+        $this->assertCount(50, $out['vars']['zones']);
         $this->assertSame(73, $out['vars']['zones_total']);
-        $this->assertFalse($out['vars']['zones_truncated']);
+        $this->assertSame(['page' => 1, 'pages' => 2, 'prev' => 0, 'next' => 2], $out['vars']['pager']);
         $this->assertSame('42', $api->calls[0]['query']['sub_client_id']);
+
+        $_GET = ['dnspage' => '2'];
+        $out  = (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500]))->handle('zones');
+        $_GET = [];
+        $this->assertCount(23, $out['vars']['zones']);
+        $this->assertSame('z73.test', end($out['vars']['zones'])['name']);
+        $this->assertSame(['page' => 2, 'pages' => 2, 'prev' => 1, 'next' => 0], $out['vars']['pager']);
     }
 
     public function test_import_posts_zone_file_and_returns_to_the_records_page(): void
@@ -126,7 +134,7 @@ final class EmbeddedDnsManagerTest extends TestCase
         self::startSession();
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_SESSION['paneldns_csrf_500'] = 'tok';
-        $_POST = ['csrf' => 'tok', 'zone_id' => '9', 'zone_file' => "@ 3600 IN A 192.0.2.1\n"];
+        $_POST = ['csrf' => 'tok', 'zone_id' => '9', 'zone_file' => "@ 3600 IN A 192.0.2.1\n", 'replace_ok' => '1'];
         $_GET  = [];
 
         $api = (new FakeApi())
@@ -147,7 +155,7 @@ final class EmbeddedDnsManagerTest extends TestCase
         // REDIRECT-01: lands on the records page of the zone (its id was only in POST).
         $this->assertSame('templates/client/zone-records', $out['templatefile']);
         $this->assertSame('success', $out['vars']['flash']['type']);
-        $this->assertStringContainsString('imported', $out['vars']['flash']['msg']);
+        $this->assertStringContainsString('Import finished', $out['vars']['flash']['msg']);
         $this->assertStringNotContainsString('?', $out['vars']['flash']['msg'], 'no made-up record count');
 
         // The ownership lookup is memoised: one GET of the zone for import + re-render.
@@ -191,8 +199,13 @@ final class EmbeddedDnsManagerTest extends TestCase
         $this->assertSame('templates/client/zone-records', $out['templatefile']);
         $this->assertSame([], $api->callsTo('GET', '/api/v1/zones/9/records/5'), 'no separate ownership GET of the record');
         $this->assertCount(1, $api->callsTo('PATCH', '/api/v1/zones/9/records/5'));
-        // zone (1) + PATCH (1) + records (1) + dnssec (1) + nameservers (1) = 5, was 7.
-        $this->assertCount(5, $api->calls);
+        // zone (1) + PATCH (1) + records (1) + dnssec (1) + nameservers (1) = 5, was 7; and
+        // since v1.10.0 the customer's limits (1, cached for a minute) for "11 of 100".
+        // And once an hour or a quarter of an hour (cached; this test has no cache): does this
+        // PanelDNS have a history and redirects, and the certificates and lookups of the zone.
+        $this->assertCount(10, $api->calls);
+        $this->assertCount(1, $api->callsTo('GET', '/api/v1/zones/9'), 'the zone is read once');
+        $this->assertCount(1, $api->callsTo('GET', '/api/v1/sub-clients/42/summary'));
     }
 
     public function test_mutations_require_post(): void

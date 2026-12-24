@@ -88,6 +88,9 @@ final class BuildZipTest extends TestCase
             'lib/PanelDnsApi.php', 'lib/LicenceCheck.php', 'lib/DriftSync.php', 'lib/WelcomeMail.php',
             'lib/PanelDnsResellerService.php', 'lib/PanelDnsResellerHooks.php', 'lib/PanelDnsResellerMigration.php',
             'lib/EmbeddedDnsManager.php', 'lib/PanelDnsResellerModule.php', 'templates/client/overview.tpl', 'templates/client/zone-import.tpl',
+            'lib/PanelDnsResellerLang.php', 'lang/english.php', 'lang/spanish.php', 'lang/french.php', 'lang/german.php', 'lang/portuguese-pt.php', 'lang/chinese-cn.php', 'lang/chinese.php', 'lib/PanelDnsResellerRecord.php', 'lib/PanelDnsResellerLookup.php', 'lib/PanelDnsResellerEmailSetup.php', 'lib/PanelDnsResellerSetupPages.php',
+            'lib/PanelDnsResellerStaffView.php', 'lib/PanelDnsResellerMetrics.php', 'lib/PanelDnsResellerZonePages.php', 'templates/client/zone-history.tpl', 'templates/client/zone-redirects.tpl', 'templates/client/redirect-delete.tpl',
+            'templates/client/zone-scan.tpl', 'templates/client/email-setup.tpl', 'templates/client/nameservers.tpl',
         ] as $required) {
             $this->assertContains('modules/servers/paneldnsreseller/' . $required, $names);
         }
@@ -144,11 +147,12 @@ require $root . '/modules/servers/paneldnsreseller/paneldnsreseller.php';
 require $root . '/modules/servers/paneldnsreseller/hooks.php';
 foreach (['MetaData', 'ConfigOptions', 'CreateAccount', 'SuspendAccount', 'UnsuspendAccount', 'TerminateAccount',
           'ChangePackage', 'ClientArea', 'AdminServicesTabFields', 'ListAccounts', 'AdminSingleSignOn',
-          'ServiceSingleSignOn', 'UsageUpdate'] as $f) {
+          'ServiceSingleSignOn', 'UsageUpdate', 'TestConnection', 'CustomActions', 'checkSetup', 'bulkSync'] as $f) {
     if (!function_exists('paneldnsreseller_' . $f)) { fwrite(STDERR, "missing paneldnsreseller_{$f}\n"); exit(3); }
 }
 foreach (['PanelDnsResellerApi', 'PanelDnsResellerLicenceCheck', 'PanelDnsResellerWelcomeMail', 'PanelDnsResellerDriftSync',
-          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager'] as $c) {
+          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager', 'PanelDnsResellerText',
+          'PanelDnsResellerRecord', 'PanelDnsResellerLookup', 'PanelDnsResellerEmailSetup'] as $c) {
     if (!class_exists($c, false)) { fwrite(STDERR, "missing class {$c}\n"); exit(4); }
 }
 if (!method_exists('PanelDnsResellerApi', 'getLegalVersion')) { fwrite(STDERR, "no getLegalVersion\n"); exit(5); }
@@ -159,7 +163,8 @@ PHP);
         $this->assertSame(0, $r['code'], "load failed:\n" . $r['out'] . $r['err']);
         $this->assertStringContainsString('LOADED PanelDNS (Reseller', $r['out']);
         // PAY-02: no invoice hook; ADDON-ZONES-01 (v1.9.6): + AddonUnsuspended, AddonCancelled.
-        $this->assertStringContainsString('hooks=12', $r['out']);
+        // MANAGE-DNS-01 (v1.10.0): + ClientAreaDomainDetailsOutput, ClientAreaPrimarySidebar.
+        $this->assertStringContainsString('hooks=14', $r['out']);
     }
 
     private static function normalise(string $path): string

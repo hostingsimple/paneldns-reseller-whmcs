@@ -126,6 +126,7 @@ final class ZoneOwnershipTest extends TestCase
     {
         return (new FakeApi())
             ->on('GET', '/api/v1/zones', self::zoneIndex($zones))
+            ->on('GET', '/api/v1/zones/900', FakeApi::json(200, ['ok' => true, 'data' => self::zone(900, 'created.test', self::SUB)]))
             ->on('POST', '/api/v1/zones', $createResponse
                 ?? FakeApi::json(201, ['ok' => true, 'data' => self::zone(900, 'created.test', self::SUB)]));
     }
@@ -148,7 +149,7 @@ final class ZoneOwnershipTest extends TestCase
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'), 'no zone may be created');
         $this->assertSame('templates/client/zone-create', $out['templatefile']);
         $this->assertSame('error', $out['vars']['flash']['type']);
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_NOT_OWNED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('not_owned'), $out['vars']['flash']['msg']);
         $this->assertStringContainsString('refused zone victim.com for service #500', $this->activity());
 
         $lookup = Capsule::ops('get', 'tbldomains')[0];
@@ -164,7 +165,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'shop.victim.com');
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_NOT_OWNED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('not_owned'), $out['vars']['flash']['msg']);
     }
 
     public function test_an_active_domain_on_the_clients_account_is_created(): void
@@ -177,7 +178,8 @@ final class ZoneOwnershipTest extends TestCase
         $post = $api->callsTo('POST', '/api/v1/zones');
         $this->assertCount(1, $post);
         $this->assertSame(['name' => 'example.com', 'sub_client_id' => self::SUB], $post[0]['body']);
-        $this->assertSame('templates/client/zones-list', $out['templatefile']);
+        // v1.10.0: on to the new domain's own page, where its nameservers are.
+        $this->assertSame('templates/client/zone-records', $out['templatefile']);
         $this->assertSame('success', $out['vars']['flash']['type']);
         // Owned: no overlap lookups are needed (PanelDNS refuses overlaps itself).
         $this->assertSame([], array_filter($api->callsTo('GET', '/api/v1/zones'), fn ($c) => isset($c['query']['name']) || isset($c['query']['search'])));
@@ -191,7 +193,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com');
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertStringContainsString('has not completed yet', $out['vars']['flash']['msg']);
+        $this->assertStringContainsString('has not finished yet', $out['vars']['flash']['msg']);
     }
 
     /** @dataProvider notOwnedStatusProvider */
@@ -203,7 +205,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com');
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_NOT_OWNED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('not_owned'), $out['vars']['flash']['msg']);
     }
 
     public static function notOwnedStatusProvider(): array
@@ -226,7 +228,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'victim.com', ['domain' => 'victim.com']);
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_NOT_OWNED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('not_owned'), $out['vars']['flash']['msg']);
     }
 
     public function test_a_failed_domain_lookup_refuses(): void
@@ -240,7 +242,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com', ['configoption12' => 'on']);
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_CHECK_FAILED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('check_failed'), $out['vars']['flash']['msg']);
         $this->assertStringNotContainsString('gone away', $this->activity(), 'exception text stays out of logs');
     }
 
@@ -255,9 +257,10 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, $name, ['configoption12' => 'on']);
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'), "{$name} must be refused");
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_UNAVAILABLE, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('unavailable'), $out['vars']['flash']['msg']);
         $this->assertStringContainsString('overlaps zone', $this->activity());
-        $this->assertLessThanOrEqual(3, count($api->callsTo('GET', '/api/v1/zones')), 'at most three listing calls');
+        $lookups = array_filter($api->callsTo('GET', '/api/v1/zones'), fn ($c) => isset($c['query']['name']) || isset($c['query']['search']));
+        $this->assertLessThanOrEqual(3, count($lookups), 'at most three overlap lookups');
     }
 
     public static function overlapProvider(): array
@@ -303,7 +306,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com', ['configoption12' => 'on']);
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'), 'the conflict is on page 2');
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_UNAVAILABLE, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('unavailable'), $out['vars']['flash']['msg']);
     }
 
     public function test_with_the_option_on_a_failed_overlap_lookup_refuses(): void
@@ -314,7 +317,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com', ['configoption12' => 'on']);
 
         $this->assertSame([], $api->callsTo('POST', '/api/v1/zones'));
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_CHECK_FAILED, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('check_failed'), $out['vars']['flash']['msg']);
     }
 
     /** @dataProvider overlapNamesProvider */
@@ -347,7 +350,7 @@ final class ZoneOwnershipTest extends TestCase
         $out = $this->createZone($api, 'example.com');
 
         $this->assertSame('error', $out['vars']['flash']['type']);
-        $this->assertSame('This zone name is unavailable.', $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('unavailable'), $out['vars']['flash']['msg']);
         $this->assertStringNotContainsString('exists', $out['vars']['flash']['msg']);
         $this->assertStringContainsString('PanelDNS HTTP 409: Zone already exists.', $this->activity());
     }
@@ -360,7 +363,7 @@ final class ZoneOwnershipTest extends TestCase
 
         $out = $this->createZone($api, 'example.com');
 
-        $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_UNAVAILABLE, $out['vars']['flash']['msg']);
+        $this->assertSame(PanelDnsResellerLang::t('unavailable'), $out['vars']['flash']['msg']);
     }
 
     public static function nameConflictProvider(): array
@@ -380,7 +383,7 @@ final class ZoneOwnershipTest extends TestCase
 
         $out = $this->createZone($api, 'example.com');
 
-        $this->assertSame('Sub-client zone limit reached (5/5).', $out['vars']['flash']['msg']);
+        $this->assertSame('You have used all 5 domains in your plan. Upgrade to add more.', $out['vars']['flash']['msg']);
     }
 
     public function test_the_option_is_configoption12_and_off_by_default(): void
@@ -388,7 +391,14 @@ final class ZoneOwnershipTest extends TestCase
         $opts = paneldnsreseller_ConfigOptions();
         $names = array_keys($opts);
         $this->assertSame('Allow Zones for Domains Not in This Account', $names[11] ?? null, 'must be configoption12');
-        $this->assertCount(12, $opts, 'new options go last — WHMCS stores them by position');
+        // WHMCS stores options by position, so an existing one never moves; new ones go last.
+        $this->assertSame([
+            'Zone Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 13, 'DNS Server ID' => 14, 'Records for New Domains' => 15,
+        ], array_intersect_key(array_combine($names, range(1, count($names))), [
+            'Zone Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 1, 'DNS Server ID' => 1, 'Records for New Domains' => 1,
+        ]));
+        $this->assertCount(15, $opts);
+        $this->assertLessThanOrEqual(24, count($opts), 'WHMCS allows 24');
         $this->assertSame('yesno', $opts[$names[11]]['Type']);
         $this->assertFalse(PanelDnsResellerHooks::isYes($opts[$names[11]]['Default']));
     }
