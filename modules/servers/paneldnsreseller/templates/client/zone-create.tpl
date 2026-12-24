@@ -1,47 +1,64 @@
-{assign var=current_page value="zone-create"}
-<div style="max-width:600px;margin:24px auto;">
+<div class="dnsm" id="dns-manager">
+<style>{$ui_css nofilter}</style>
 
-<div style="display:flex;gap:2px;border-bottom:1px solid #d1d5db;margin-bottom:18px;flex-wrap:wrap;">
-    <a href="clientarea.php?action=productdetails&id={$service_id}" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Overview</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">DNS Zones</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-create" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;background:#fff;border-color:#d1d5db;color:#0891b2;font-weight:600;position:relative;top:1px;">Add Zone</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-import" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Import (BIND)</a>
-</div>
-{if $flash}<div style="background:{if $flash.type=='success'}#dcfce7;border:1px solid #86efac;color:#15803d{elseif $flash.type=='warning'}#fef3c7;border:1px solid #fcd34d;color:#92400e{else}#fee2e2;border:1px solid #fca5a5;color:#991b1b{/if};padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">{$flash.msg|escape}</div>{/if}
+    {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
+    <nav class="dnsm-nav" aria-label="DNS">
+        <ul class="nav nav-tabs">
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">Service</a></li>
+            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Domains</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">Import</a></li>
+        </ul>
+    </nav>
 
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:24px;">
-    <h2 style="margin:0 0 6px;font-size:18px;">Add a new zone</h2>
-    <p style="margin:0 0 20px;color:#6b7280;font-size:13px;">
-        Provide your bare domain name (e.g. <code>example.com</code>, not
-        <code>www.example.com</code>). You can add records after creating it.
-    </p>
+    {if $flash}
+        <div class="alert alert-{if $flash.type == 'success'}success{elseif $flash.type == 'warning'}warning{elseif $flash.type == 'info'}info{else}danger{/if}"
+             role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
+    {/if}
 
-    <form method="POST" action="clientarea.php?action=productdetails&id={$service_id}&customAction=do-zone-create">
-        <input type="hidden" name="csrf" value="{$csrf|escape}">
+    <h2>Add a domain</h2>
 
-        <div style="margin-bottom:16px;">
-            <label style="display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px;">
-                Zone name <span style="color:#dc2626;">*</span>
-            </label>
-            <input type="text" name="name" required autofocus
-                   placeholder="example.com"
-                   pattern="[a-zA-Z0-9]([a-zA-Z0-9_\-]|\.[a-zA-Z0-9])*"
-                   style="width:100%;padding:10px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;font-family:monospace;">
-            <p style="margin:6px 0 0;font-size:12px;color:#9ca3af;">
-                Lowercase letters, digits, hyphens. No protocol, no trailing dot.
-            </p>
-        </div>
+    {if $at_limit}
+        <div class="alert alert-info">You've used all {$zones_limit|escape} domains in your plan. {if isset($packagesupgrade) && $packagesupgrade}<a class="alert-link" href="upgrade.php?type=package&amp;id={$service_id|escape}">Upgrade to add more</a>.{else}Contact us if you need more.{/if}</div>
+    {else}
+        {if $available|@count > 0}
+            <p>Choose one of the domains on your account.</p>
+            <ul class="dnsm-list">
+            {foreach $available as $domain}
+                <li>
+                    <span>{$domain|escape}</span>
+                    <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-zone-create#dns-manager">
+                        <input type="hidden" name="csrf" value="{$csrf|escape}">
+                        {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+                        <input type="hidden" name="name" value="{$domain|escape}">
+                        <button type="submit" class="btn btn-default btn-sm" aria-label="Add {$domain|escape}">Add</button>
+                    </form>
+                </li>
+            {/foreach}
+            </ul>
+        {elseif !$show_input}
+            <p>Every active domain on your account is already here. To add another, register or transfer it first.</p>
+        {/if}
 
-        <div style="display:flex;gap:10px;">
-            <button type="submit" style="background:#0891b2;color:#fff;padding:10px 20px;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:pointer;">
-                Create Zone
-            </button>
-            <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones"
-               style="padding:10px 20px;color:#6b7280;text-decoration:none;border:1px solid #d1d5db;border-radius:6px;font-size:14px;">
-                Cancel
-            </a>
-        </div>
-    </form>
-</div>
+        {if $show_input}
+            <section {if $available|@count > 0}class="dnsm-section"{/if}>
+                <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-zone-create#dns-manager">
+                    <input type="hidden" name="csrf" value="{$csrf|escape}">
+                    {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+                    <div class="form-group">
+                        <label for="dnsm-domain">{if $available|@count > 0}Or enter a domain{else}Domain{/if}</label>
+                        <input type="text" class="form-control" id="dnsm-domain" name="name" value="{$name|escape}" required maxlength="253"
+                               autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="dnsm-domain-help">
+                        <p class="dnsm-help" id="dnsm-domain-help">Enter your domain, like example.com (without www){if !$any_name}. It must be active on your account{/if}.</p>
+                    </div>
+                    <div class="dnsm-actions dnsm-submit">
+                        <button type="submit" class="btn btn-primary">Add domain</button>
+                    </div>
+                </form>
+            </section>
+        {/if}
+    {/if}
 
+    <p class="dnsm-section"><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Back to your domains</a></p>
+
+<script>{$ui_js nofilter}</script>
 </div>

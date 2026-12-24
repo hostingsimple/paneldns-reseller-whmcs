@@ -159,9 +159,14 @@ final class ClientAreaPermissionTest extends TestCase
         $this->assertNull($out['vars']['paneldns_notice']);
         $this->assertSame(['zones' => 1, 'records' => 2], $out['vars']['paneldns_usage']);
 
-        $tpl = (string) file_get_contents(__DIR__ . '/../modules/servers/paneldnsreseller/templates/client/overview.tpl');
-        $this->assertMatchesRegularExpression('/\{if \$paneldns_sub_client_id && !\$paneldns_can_manage\}.*?\{elseif \$paneldns_sub_client_id\}.*?customAction=sso/s', $tpl,
-            'the Manage DNS / portal buttons render only when the user may manage DNS');
+        $html = MiniSmarty::page($out);
+        $this->assertStringNotContainsString('customAction=', $html, 'no Manage DNS / control panel buttons');
+        $this->assertStringContainsString('not available to your user account', $html);
+
+        CurrentUser::signIn(self::OWNER, self::CLIENT, self::OWNER);
+        $html = MiniSmarty::page($this->open(''));
+        $this->assertStringContainsString('customAction=zones', $html);
+        $this->assertStringContainsString('customAction=sso', $html);
     }
 
     // ── Users who may manage DNS ───────────────────────────────────────────────
@@ -172,7 +177,7 @@ final class ClientAreaPermissionTest extends TestCase
 
         $out = $this->open('sso');
 
-        $this->assertSame('templates/client/sso-redirect', $out['templatefile']);
+        $this->assertSame('templates/client/sso-redirect.tpl', $out['tabOverviewReplacementTemplate']);
         $this->assertSame([], $GLOBALS['__local_api'], 'owners hold every permission');
     }
 
@@ -181,9 +186,9 @@ final class ClientAreaPermissionTest extends TestCase
     {
         $this->signInInvitedUser($permissions);
 
-        $out = $this->open('do-zone-delete', ['zone_id' => 9]);
+        $out = $this->open('do-zone-delete', ['zone_id' => 9, 'confirm_name' => 'example.com']);
 
-        $this->assertSame('templates/client/zones-list', $out['templatefile']);
+        $this->assertSame('templates/client/zones-list.tpl', $out['tabOverviewReplacementTemplate']);
         $this->assertCount(1, $this->api->callsTo('DELETE', '/api/v1/zones/9'));
         $this->assertSame(['GetUserPermissions', ['user_id' => self::INVITED, 'client_id' => self::CLIENT]], $GLOBALS['__local_api'][0]);
     }

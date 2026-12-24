@@ -19,6 +19,7 @@ final class PanelDnsResellerServiceTest extends TestCase
         \WHMCS\Cache\Store::clear();
         PanelDnsResellerApi::resetRateLimitState();
         $GLOBALS['__local_api'] = [];
+        $GLOBALS['__local_api_handler'] = WhmcsLocalApi::answer(...);
 
         $this->api = new FakeApi();
         $api = $this->api;
@@ -43,6 +44,7 @@ final class PanelDnsResellerServiceTest extends TestCase
         Capsule::reset();
         \WHMCS\Cache\Store::clear();
         $_REQUEST = [];
+        unset($GLOBALS['__local_api_handler']);
     }
 
     private function params(array $over = []): array
@@ -70,24 +72,30 @@ final class PanelDnsResellerServiceTest extends TestCase
 
     // ── createPayload ──────────────────────────────────────────────────────────
 
-    public function test_create_payload_omits_a_password_panel_dns_would_reject(): void
+    /** NO-PASSWORD-01 (v1.10.0): whatever its length, the WHMCS service password stays in WHMCS. */
+    public function test_the_service_password_is_never_sent(): void
     {
-        $limits = ['zone_limit' => 5, 'max_records' => 100];
-        $short = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], 'abc123', $limits, '');
-        $this->assertArrayNotHasKey('password', $short, 'PanelDNS requires 12+ characters (PASSWORD-01)');
+        $this->api->on('POST', '/api/v1/sub-clients', FakeApi::json(201, ['ok' => true, 'data' => ['id' => 77]]));
 
-        $long = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], 'twelve-chars', $limits, '');
-        $this->assertSame('twelve-chars', $long['password']);
+        foreach (['short', 'a-long-enough-password'] as $password) {
+            $this->assertSame('success', PanelDnsResellerService::run('createAccount', $this->params(['password' => $password])));
+        }
+
+        foreach ($this->api->calls as $call) {
+            $this->assertStringNotContainsString('password', (string) json_encode($call['body']), $call['path']);
+            $this->assertStringNotContainsString('short', (string) json_encode($call['body']));
+        }
+        $this->assertCount(2, $this->api->callsTo('POST', '/api/v1/sub-clients'));
     }
 
     public function test_create_payload_stamps_consent_only_with_a_version(): void
     {
         $limits = ['zone_limit' => 5, 'max_records' => 100];
-        $with = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], '', $limits, '2026-04-01');
+        $with = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], $limits, '2026-04-01');
         $this->assertTrue($with['terms_acknowledged']);
         $this->assertSame('2026-04-01', $with['terms_version']);
 
-        $without = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], '', $limits, '');
+        $without = PanelDnsResellerService::createPayload(['email' => 'a@b.c'], $limits, '');
         $this->assertArrayNotHasKey('terms_version', $without);
         $this->assertSame('a@b.c', $without['name'], 'falls back to the email when there is no name');
     }
@@ -103,11 +111,12 @@ final class PanelDnsResellerServiceTest extends TestCase
         $post = $this->api->callsTo('POST', '/api/v1/sub-clients')[0]['body'];
         $this->assertSame('2026-04-01', $post['terms_version']);
         $this->assertSame('jane@example.com', $post['email']);
-        $this->assertSame(['dedicatedip' => '77'], $this->dedicatedIpUpdates()[0]->arg);
+        $this->assertSame(['dedicatedip' => '77', 'username' => '77'], $this->dedicatedIpUpdates()[0]->arg);
 
         // configoption3 is 'on' (a ticked yesno) — the welcome email must go (WELCOME-01).
-        $this->assertCount(1, $this->api->callsTo('POST', '/api/v1/sub-clients/77/sso-token'));
-        $this->assertSame('SendEmail', $GLOBALS['__local_api'][0][0] ?? null);
+        // WELCOME-LINK-01 (v1.10.0): it links to WHMCS, so no login token is made for it.
+        $this->assertContains('SendEmail', array_column($GLOBALS['__local_api'], 0));
+        $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/77/sso-token'));
     }
 
     public function test_create_account_still_provisions_when_the_legal_version_is_unavailable(): void
@@ -118,7 +127,7 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $this->assertSame('success', PanelDnsResellerService::run('createAccount', $this->params(['configoption3' => ''])));
         $this->assertArrayNotHasKey('terms_version', $this->api->callsTo('POST', '/api/v1/sub-clients')[0]['body']);
-        $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/77/sso-token'), 'unticked = no welcome email');
+        $this->assertNotContains('SendEmail', array_column($GLOBALS['__local_api'], 0), 'unticked = no welcome email');
     }
 
     public function test_create_account_returns_the_licence_banner_when_locked(): void
@@ -140,7 +149,7 @@ final class PanelDnsResellerServiceTest extends TestCase
         $params['model'] = (object) ['dedicatedip' => '12'];
 
         $this->assertSame('success', PanelDnsResellerService::run('createAccount', $params));
-        $this->assertSame(['dedicatedip' => '77'], $this->dedicatedIpUpdates()[0]->arg);
+        $this->assertSame(['dedicatedip' => '77', 'username' => '77'], $this->dedicatedIpUpdates()[0]->arg);
     }
 
     public function test_create_account_surfaces_a_validation_message(): void
@@ -290,7 +299,7 @@ final class PanelDnsResellerServiceTest extends TestCase
         foreach (['adminSso', 'clientSso'] as $fn) {
             $r = PanelDnsResellerService::$fn($params);
             $this->assertFalse($r['success'], $fn);
-            $this->assertSame('Service not provisioned yet.', $r['errorMsg'], $fn);
+            $this->assertSame($fn === 'adminSso' ? 'Service not provisioned yet.' : PanelDnsResellerService::MSG_NOT_READY, $r['errorMsg'], $fn);
         }
         $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/99/sso-token'));
 
@@ -311,7 +320,7 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $this->assertSame([], $this->api->callsTo('PATCH', '/api/v1/sub-clients/99'), 'must not re-activate a client-named sub-client');
         $this->assertCount(1, $this->api->callsTo('POST', '/api/v1/sub-clients'));
-        $this->assertSame(['dedicatedip' => '77'], $this->dedicatedIpUpdates()[0]->arg);
+        $this->assertSame(['dedicatedip' => '77', 'username' => '77'], $this->dedicatedIpUpdates()[0]->arg);
     }
 
     /** @dataProvider dedicatedIpProvider */
@@ -410,7 +419,7 @@ final class PanelDnsResellerServiceTest extends TestCase
         $this->assertSame('new@example.com', $post[0]['body']['email']);
         $updates = $this->dedicatedIpUpdates();
         $this->assertCount(1, $updates);
-        $this->assertSame(['dedicatedip' => '88'], $updates[0]->arg, 'only the id PanelDNS issued for this service is stored');
+        $this->assertSame(['dedicatedip' => '88', 'username' => '88'], $updates[0]->arg, 'only the id PanelDNS issued for this service is stored');
         $this->assertTrue($updates[0]->hasWhere('id', '=', 500));
     }
 
@@ -445,11 +454,14 @@ final class PanelDnsResellerServiceTest extends TestCase
         $this->api->on('POST', '/api/v1/sub-clients', FakeApi::json(201, ['ok' => true, 'data' => ['id' => 77]]));
         PanelDnsResellerService::run('createAccount', $this->params());
 
-        [$command, $vars] = $GLOBALS['__local_api'][0];
-        $this->assertSame('SendEmail', $command);
+        $vars = array_column($GLOBALS['__local_api'], 1, 0)['SendEmail'] ?? [];
         $this->assertSame('PanelDNS Reseller Welcome', $vars['messagename']);
         $this->assertIsArray($vars['customvars'], 'WHMCS documents customvars as an array (MERGE-VARS-01)');
-        $this->assertSame('https://paneldns.test/portal/sso/consume?token=x', $vars['customvars']['paneldns_login_url']);
+        // WELCOME-LINK-01: a page that still works tomorrow, not a 60-second login link.
+        $manage = 'https://billing.test/clientarea.php?action=productdetails&id=500';
+        $this->assertSame($manage, $vars['customvars']['dns_manage_url']);
+        $this->assertSame($manage, $vars['customvars']['paneldns_login_url'], 'the 1.9.9 name still works');
+        $this->assertSame("ns1.acme.test\nns2.acme.test", $vars['customvars']['dns_nameservers']);
         $this->assertSame('https://paneldns.test/portal/acme', $vars['customvars']['paneldns_portal_url']);
         $this->assertSame("ns1.acme.test\nns2.acme.test", $vars['customvars']['paneldns_nameservers']);
     }
@@ -476,8 +488,13 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $this->assertTrue($r['success']);
         $this->assertCount(120, $r['accounts']);
-        $this->assertSame('120', $r['accounts'][119]['uniqueIdentifier']);
-        $this->assertTrue($r['accounts'][9]['suspended']);
+        // SYNC-ID-01: https://developers.whmcs.com/provisioning-modules/server-sync/
+        $this->assertSame([
+            'email' => 'c120@x.test', 'username' => '120', 'domain' => '', 'uniqueIdentifier' => '120',
+            'product' => '5', 'primaryip' => '', 'created' => '', 'status' => 'Suspended',
+        ], $r['accounts'][119]);
+        $this->assertSame('Active', $r['accounts'][0]['status']);
+        $this->assertSame('username', paneldnsreseller_MetaData()['ListAccountsUniqueIdentifierField']);
         $this->assertCount(3, $this->api->callsTo('GET', '/api/v1/sub-clients'));
     }
 
@@ -531,7 +548,8 @@ final class PanelDnsResellerServiceTest extends TestCase
 
         $this->assertSame('templates/client/overview', $out['templatefile']);
         $this->assertArrayNotHasKey('paneldns_requires_consent', $out['vars']);
-        $this->assertSame([['name' => 'bad.test', 'status' => 'error']], $out['vars']['paneldns_zones_health']);
+        $this->assertSame(['bad.test'], array_column($out['vars']['paneldns_zones_health'], 'name'));
+        $this->assertStringContainsString('Contact support', $out['vars']['paneldns_zones_health'][0]['help']);
         $this->assertSame(['ns1.acme.test', 'ns2.acme.test'], $out['vars']['paneldns_nameservers']);
 
         // A second view inside the cache window makes no API calls at all.

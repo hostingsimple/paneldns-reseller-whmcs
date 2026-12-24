@@ -126,7 +126,7 @@ final class EmbeddedDnsManagerTest extends TestCase
         self::startSession();
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_SESSION['paneldns_csrf_500'] = 'tok';
-        $_POST = ['csrf' => 'tok', 'zone_id' => '9', 'zone_file' => "@ 3600 IN A 192.0.2.1\n"];
+        $_POST = ['csrf' => 'tok', 'zone_id' => '9', 'zone_file' => "@ 3600 IN A 192.0.2.1\n", 'replace_ok' => '1'];
         $_GET  = [];
 
         $api = (new FakeApi())
@@ -147,7 +147,7 @@ final class EmbeddedDnsManagerTest extends TestCase
         // REDIRECT-01: lands on the records page of the zone (its id was only in POST).
         $this->assertSame('templates/client/zone-records', $out['templatefile']);
         $this->assertSame('success', $out['vars']['flash']['type']);
-        $this->assertStringContainsString('imported', $out['vars']['flash']['msg']);
+        $this->assertStringContainsString('Import finished', $out['vars']['flash']['msg']);
         $this->assertStringNotContainsString('?', $out['vars']['flash']['msg'], 'no made-up record count');
 
         // The ownership lookup is memoised: one GET of the zone for import + re-render.
@@ -191,8 +191,10 @@ final class EmbeddedDnsManagerTest extends TestCase
         $this->assertSame('templates/client/zone-records', $out['templatefile']);
         $this->assertSame([], $api->callsTo('GET', '/api/v1/zones/9/records/5'), 'no separate ownership GET of the record');
         $this->assertCount(1, $api->callsTo('PATCH', '/api/v1/zones/9/records/5'));
-        // zone (1) + PATCH (1) + records (1) + dnssec (1) + nameservers (1) = 5, was 7.
-        $this->assertCount(5, $api->calls);
+        // zone (1) + PATCH (1) + records (1) + dnssec (1) + nameservers (1) = 5, was 7; and
+        // since v1.10.0 the customer's limits (1, cached for a minute) for "11 of 100".
+        $this->assertCount(6, $api->calls);
+        $this->assertCount(1, $api->callsTo('GET', '/api/v1/sub-clients/42/summary'));
     }
 
     public function test_mutations_require_post(): void

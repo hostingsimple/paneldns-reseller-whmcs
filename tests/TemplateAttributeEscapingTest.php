@@ -3,17 +3,17 @@
 use PHPUnit\Framework\TestCase;
 
 /**
- * TPL-ATTR-01 (v1.9.6): values in the delete-confirmation handlers are HTML-escaped data
- * attributes, never json_encode output inside a double-quoted attribute.
+ * TPL-ATTR-01: whatever a zone, a record or a message contains, it is shown as text.
  *
  * Up to 1.9.5 zones-list.tpl and zone-records.tpl had
  * onsubmit="return confirm('…' + {$zone.name|json_encode} + '…');". json_encode emits
- * literal double quotes, which ended the attribute early: the handler was a syntax error,
- * so the browser submitted "Delete" with no confirmation, and the template was an
- * attribute-injection point held shut only by zone-name validation.
+ * literal double quotes, which ended the attribute early: the browser submitted "Delete"
+ * with no confirmation, and the template was an attribute-injection point held shut only
+ * by zone-name validation.
  *
- * The opening <form> tags are rendered here with the two Smarty modifiers they use
- * (escape = htmlspecialchars ENT_QUOTES, json_encode) and parsed as HTML.
+ * Since v1.10.0 the pages have no event-handler attributes at all (deleting has its own
+ * page, DELETE-CONFIRM-01), so the two tests of the old confirm() handlers are replaced by
+ * rendering every template with hostile values and parsing the result.
  */
 final class TemplateAttributeEscapingTest extends TestCase
 {
@@ -25,60 +25,82 @@ final class TemplateAttributeEscapingTest extends TestCase
         return (string) preg_replace('/\{\*.*?\*\}/s', '', (string) file_get_contents(self::DIR . $tpl));
     }
 
-    /** Renders {$a.b|mod|mod} expressions from $vars; other Smarty tags are left out. */
-    private static function render(string $src, array $vars): string
+    private const HOSTILE = 'x" onmouseover="alert(1)" a="<img src=x onerror=alert(2)>\'</script><script>alert(3)</script>';
+
+    /** Every template with the hostile text in every value the API, WHMCS or the customer supplies. */
+    public static function hostilePageProvider(): array
     {
-        return (string) preg_replace_callback('/\{\$([a-z_]+(?:\.[a-z_]+)*)((?:\|[a-z_]+(?::\'[a-z]+\')?)*)\}/i', function ($m) use ($vars) {
-            $value = $vars[$m[1]] ?? '';
-            foreach (array_filter(explode('|', $m[2])) as $mod) {
-                $value = match (explode(':', $mod)[0]) {
-                    'json_encode' => json_encode($value),
-                    'escape'      => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'),
-                    default       => $value,
-                };
-            }
-            return (string) $value;
-        }, $src);
+        $h    = self::HOSTILE;
+        $zone = ['id' => 9, 'name' => $h, 'live' => true, 'state' => ['label' => $h, 'help' => $h], 'last_checked' => $h];
+        $record = ['id' => $h, 'name' => $h, 'type' => $h, 'content' => $h, 'host' => $h, 'lock' => '', 'shows_priority' => true, 'priority' => $h];
+        $form = ['record_id' => 5, 'name' => $h, 'type' => 'A', 'type_fixed' => false, 'content' => $h, 'ttl' => $h, 'priority' => $h, 'needs_priority' => true];
+        $page = ['service_id' => 500, 'flash' => ['type' => 'error', 'msg' => $h], 'csrf' => $h, 'token' => $h, 'ui_css' => '', 'ui_js' => ''];
+        $limits = ['zones_total' => 1, 'zones_limit' => 5, 'at_limit' => false, 'available' => [$h]];
+        return [
+            'zones-list'    => ['zones-list', $page + $limits + ['zones' => [$zone], 'zones_truncated' => true, 'error' => null]],
+            'zone-records'  => ['zone-records', $page + [
+                'zone' => $zone, 'zone_live' => true, 'records' => [$record, ['lock' => $h] + $record], 'records_total' => 2, 'records_limit' => 100,
+                'error' => null, 'form' => $form, 'types' => PanelDnsResellerText::RECORD_TYPES, 'examples' => PanelDnsResellerText::RECORD_EXAMPLES,
+                'nameservers' => [$h], 'dnssec' => ['enabled' => true, 'ds_records' => [$h], 'last_synced' => $h, 'disable_pending' => false],
+            ]],
+            'a kept type'   => ['zone-records', $page + [
+                'zone' => $zone, 'zone_live' => true, 'records' => [], 'records_total' => 0, 'records_limit' => 0, 'error' => $h,
+                'form' => ['type' => $h, 'type_fixed' => true] + $form, 'types' => [], 'examples' => [], 'nameservers' => [], 'dnssec' => null,
+            ]],
+            'zone-create'   => ['zone-create', $page + $limits + ['name' => $h, 'any_name' => true, 'show_input' => true]],
+            'zone-import'   => ['zone-import', $page + ['zones' => [$zone, $zone], 'chosen' => $zone, 'zone_file' => $h, 'import_max' => 5, 'import_max_label' => '5']],
+            'import choice' => ['zone-import', $page + ['zones' => [$zone, $zone], 'chosen' => null, 'zone_file' => '', 'import_max' => 5, 'import_max_label' => '5']],
+            'zone-delete'   => ['zone-delete', $page + ['zone' => $zone, 'typed' => $h]],
+            'record-delete' => ['record-delete', $page + ['zone' => $zone, 'record' => $record]],
+            'overview'      => ['overview', $page + [
+                'serviceid' => 500, 'paneldns_sub_client_id' => 42, 'paneldns_can_manage' => false, 'paneldns_manage_reason' => $h, 'paneldns_notice' => $h,
+                'service_suspended' => true, 'unpaidInvoice' => $h, 'paneldns_status' => 'active', 'paneldns_usage' => ['zones' => $h, 'records' => $h],
+                'paneldns_limits' => ['zones' => 5, 'records' => 5], 'paneldns_error' => $h, 'paneldns_nameservers' => [$h],
+                'paneldns_zones_health' => [['name' => $h, 'label' => $h, 'help' => $h]],
+            ]],
+            'sso-redirect'  => ['sso-redirect', ['ui_css' => '', 'redirect_url' => 'https://dns.acme.test/?' . $h]],
+        ];
     }
 
-    /** The opening <form …> tag whose action is $action, rendered, as a DOM element. */
-    private static function formTag(string $tpl, string $action, array $vars): \DOMElement
+    /** @dataProvider hostilePageProvider */
+    public function test_markup_in_a_value_stays_text(string $tpl, array $vars): void
     {
-        $src = self::source($tpl);
-        if (!preg_match('/<form\b[^>]*customAction=' . preg_quote($action, '/') . '[^>]*>/s', $src, $m)) {
-            self::fail("{$tpl}: no form for {$action}");
+        $html = MiniSmarty::file("templates/client/{$tpl}.tpl", $vars);
+        $doc  = new \DOMDocument();
+        @$doc->loadHTML('<?xml encoding="utf-8"><!doctype html><html><body>' . $html . '</body></html>');
+        $x = new \DOMXPath($doc);
+
+        $this->assertStringContainsString('onmouseover=', $doc->textContent . (string) $x->evaluate('string(//@value[contains(.,"onmouseover")])'), 'the value was rendered');
+        $this->assertSame(0, $x->query('//@*[starts-with(name(), "on")]')->length, 'no event handler');
+        $this->assertSame(0, $x->query('//img')->length);
+        // The module's own scripts only: none may have been added by a value.
+        $this->assertSame(substr_count((string) file_get_contents(self::DIR . $tpl . '.tpl'), '<script'), $x->query('//script')->length);
+        foreach ($x->query('//input[@type="hidden"][@name="csrf"]') as $input) {
+            $this->assertSame(self::HOSTILE, $input->getAttribute('value'), 'the attribute holds the whole value');
         }
-        $doc = new \DOMDocument();
-        @$doc->loadHTML('<!doctype html><html><body>' . self::render($m[0], $vars) . '</form></body></html>');
-        return $doc->getElementsByTagName('form')->item(0);
     }
 
-    public function test_the_zone_delete_confirmation_survives_rendering(): void
+    /** @dataProvider badUrlProvider */
+    public function test_the_control_panel_link_must_be_https(string $url): void
     {
-        $form = self::formTag('zones-list.tpl', 'do-zone-delete', ['zone.name' => 'example.com', 'service_id' => 500]);
-
-        $onsubmit = $form->getAttribute('onsubmit');
-        $this->assertStringStartsWith("return confirm('Delete the entire zone ' + ", $onsubmit);
-        $this->assertStringEndsWith("? This cannot be undone.');", $onsubmit, 'the handler must not be cut short');
-        $this->assertStringNotContainsString('example.com', $onsubmit, 'no server value inside the handler');
-        $this->assertSame('example.com', $form->getAttribute('data-zone-name'));
+        $html = MiniSmarty::file('templates/client/sso-redirect.tpl', ['ui_css' => '', 'redirect_url' => $url]);
+        $this->assertStringNotContainsString('<a ', $html);
     }
 
-    public function test_the_record_delete_confirmation_survives_rendering(): void
+    public static function badUrlProvider(): array
     {
-        $form = self::formTag('zone-records.tpl', 'do-record-delete', ['r.type' => 'TXT', 'service_id' => 500]);
-
-        $this->assertSame("return confirm('Delete this ' + this.getAttribute('data-record-type') + ' record?');", $form->getAttribute('onsubmit'));
-        $this->assertSame('TXT', $form->getAttribute('data-record-type'));
+        return [['javascript:alert(1)'], ['http://dns.acme.test/'], ['//dns.acme.test/'], ['']];
     }
 
-    public function test_markup_in_a_value_stays_inside_its_attribute(): void
+    public function test_every_form_that_changes_something_is_a_post_with_the_security_code(): void
     {
-        $hostile = 'x" onmouseover="alert(1)" a="<b>\'';
-        $form = self::formTag('zones-list.tpl', 'do-zone-delete', ['zone.name' => $hostile, 'service_id' => 500]);
-
-        $this->assertSame($hostile, $form->getAttribute('data-zone-name'));
-        $this->assertFalse($form->hasAttribute('onmouseover'));
+        foreach (glob(self::DIR . '*.tpl') as $path) {
+            preg_match_all('/<form\b.*?<\/form>/s', self::source(basename($path)), $forms);
+            foreach ($forms[0] as $form) {
+                $this->assertStringStartsWith('<form method="post"', $form, basename($path));
+                $this->assertStringContainsString('name="csrf" value="{$csrf|escape}"', $form, basename($path));
+            }
+        }
     }
 
     public function test_no_template_outputs_a_variable_inside_an_event_handler_or_json_outside_a_script(): void

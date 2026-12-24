@@ -18,7 +18,7 @@
  *   - WHMCS Terminate → DELETE /api/v1/sub-clients/{id}; PanelDNS 3.106.1+ deletes its
  *     zones (Panel Sync zones go back to the org) (TERM-ZONES-02, v1.9.7)
  *   - WHMCS ChangePackage → PATCH … {zone_limit, max_records}
- *   - "Login to PanelDNS Portal" → POST /api/v1/sub-clients/{id}/sso-token → 302
+ *   - "Open DNS control panel" → POST /api/v1/sub-clients/{id}/sso-token → 302
  *
  * Authentication: a per-user Sanctum Bearer token issued by the reseller's
  * own PanelDNS dashboard (Settings → API Tokens). Scopes: sub_clients:read,
@@ -59,13 +59,15 @@ function paneldnsreseller_MetaData(): array
         // service detail page that redirects the admin's browser to the
         // sub-client's authenticated portal session via SSO.
         'AdminSingleSignOnLabel'                   => 'Login to PanelDNS as Client',
-        // Adds "Login to PanelDNS" to the client's service page in the
-        // WHMCS client area, outside the module's own template.
-        'ServiceSingleSignOnLabel'                 => 'Login to PanelDNS',
+        // The button on the customer's service page. CLIENT-TEXT-01 (v1.10.0): customers
+        // buy from the reseller, so it does not name PanelDNS.
+        'ServiceSingleSignOnLabel'                 => 'Open DNS control panel',
         'ListAccountsUniqueIdentifierDisplayName'  => 'PanelDNS Sub-client ID',
-        // Sub-client IDs are stored in tblhosting.dedicatedip — this tells
-        // WHMCS which service field to compare against ListAccounts results.
-        'ListAccountsUniqueIdentifierField'        => 'dedicatedip',
+        // SYNC-ID-01 (v1.10.0): Server Sync compares 'domain', 'username' or
+        // 'customfield.x' only (https://developers.whmcs.com/provisioning-modules/meta-data-params/).
+        // Up to 1.9.9 this said 'dedicatedip', so no service matched its account. The id is
+        // therefore also stored in Username. It is still READ from Dedicated IP only.
+        'ListAccountsUniqueIdentifierField'        => 'username',
         // FIX-M18: ListAccountsProductField tells WHMCS which config option
         // holds the identifying product field for the Sync tool. configoption1
         // is Zone Limit — the primary plan discriminator for this module.
@@ -91,7 +93,7 @@ function paneldnsreseller_ConfigOptions(): array
         'Send Welcome Email' => [
             'Type'        => 'yesno',
             'Default'     => 'yes',
-            'Description' => 'On CreateAccount, mint a 60-second portal SSO link and email it to the customer.',
+            'Description' => 'When the account is created, email the customer a link to this service and their nameservers. Needs the "PanelDNS Reseller Welcome" email template (INSTALL.md, Step 5). Leave the product\'s own Welcome Email empty, or the customer gets two.',
         ],
         // T2.3 — per-product NS overrides for the welcome email.
         // The sub-client inherits the parent org's NS records server-side;
@@ -152,11 +154,27 @@ function paneldnsreseller_ConfigOptions(): array
             'Default'     => 'no',
             'Description' => 'Off (default): a customer can add a zone only for a domain that is Active on their own WHMCS account. On: any name, except one that is, contains or sits inside another customer\'s zone. A zone for a domain the customer does not own takes over its DNS once that domain points at your nameservers, so turn this on only if your customers bring domains registered elsewhere.',
         ],
-        // configoption13 — USAGE-OPTIN-01. Keep it last: WHMCS stores options by position.
+        // configoption13 — USAGE-OPTIN-01 (v1.10.0).
         'Report Counts as Disk/Bandwidth Usage' => [
             'Type'        => 'yesno',
             'Default'     => 'no',
             'Description' => 'Off (default): nothing is written. On: the daily usage update stores the zone count in the WHMCS disk usage field and the record count in the WHMCS bandwidth usage field. WHMCS shows both as MB, and other addons may read them as real disk and bandwidth. Services are skipped while Overages Billing is on for this product.',
+        ],
+        // configoption14 — ZONE-SERVER-01 (v1.10.0).
+        'DNS Server ID' => [
+            'Type'        => 'text',
+            'Size'        => 6,
+            'Default'     => '',
+            'Description' => 'Optional. The number of the PanelDNS DNS server that new domains of this product go on. Empty: the default DNS server of your PanelDNS organisation.',
+        ],
+        // configoption15 — DEFAULT-RECORDS-01 (v1.10.0). New options go BELOW this one:
+        // WHMCS stores options by position (configoptionN), 24 at most.
+        'Records for New Domains' => [
+            'Type'        => 'textarea',
+            'Rows'        => 4,
+            'Cols'        => 50,
+            'Default'     => '',
+            'Description' => 'Optional. Added to every new domain, one record per line: name, type, value. For example "@ A 203.0.113.10" and "www CNAME @". MX and SRV need a priority first: "@ MX 10 mail.@". In CNAME, MX, NS and SRV values, @ is the domain. Types: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA. At most 20 lines.',
         ],
     ];
 }
@@ -189,23 +207,18 @@ function paneldnsreseller_ChangePackage(array $params): string
 function paneldnsreseller_AdminCustomButtonArray(): array
 {
     return [
-        'Test Connection'      => 'testConnection',
+        'Check Setup'          => 'checkSetup',
         'Resend Welcome Email' => 'resendWelcome',
         'Resync Status'        => 'resyncStatus',
+        // BULK-BUTTON-01 (v1.10.0): up to 1.9.9 this was offered through a
+        // `ServerCustomButtonArray` function, which WHMCS does not have
+        // (https://developers.whmcs.com/provisioning-modules/supported-functions/), so
+        // it was never shown. WHMCS documents no admin page or server-level button for a
+        // server module; a button on a service page is what it does document
+        // (https://developers.whmcs.com/provisioning-modules/custom-functions/).
+        'Bulk Sync (all services on this server)' => 'bulkSync',
         // "Login to PanelDNS as Client" is now handled by AdminSingleSignOn()
         // which provides a proper browser redirect rather than a custom button.
-    ];
-}
-
-/**
- * Server-level buttons shown on the WHMCS Server configuration page
- * (Admin → Setup → Servers → Edit). These operate across all services
- * on this server rather than on a single service row.
- */
-function paneldnsreseller_ServerCustomButtonArray(): array
-{
-    return [
-        'Bulk Sync Sub-clients' => 'bulkSync',
     ];
 }
 
@@ -214,16 +227,34 @@ function paneldnsreseller_ServerCustomButtonArray(): array
  * sub-clients. Creates a sub-client for each unprovisioned service; a service
  * whose client email already has a sub-client is listed for review and NEVER
  * linked (NO-EMAIL-LINK-01, v1.9.4 — WHMCS does not verify emails). Idempotent;
- * capped at 200 services per run.
+ * capped at 200 new services per run.
+ *
+ * BULK-BUTTON-01: run from the button on any service of the server, by an admin with the
+ * "Perform Server Operations" permission.
  */
 function paneldnsreseller_bulkSync(array $params): string
 {
-    return PanelDnsResellerService::bulkSyncForServer($params);
+    return PanelDnsResellerService::bulkSyncButton($params);
 }
 
-function paneldnsreseller_testConnection(array $params): string
+/**
+ * TESTCONN-01 (v1.10.0): the Test Connection button of the server page. The return shape is
+ * the one of WHMCS's sample module
+ * (https://github.com/WHMCS/sample-provisioning-module). PHP function names are
+ * case-insensitive, so up to 1.9.9 WHMCS found the per-service button's testConnection()
+ * here, which returned a string. That button is now "Check Setup" (checkSetup).
+ *
+ * @return array{success: bool, error: string}
+ */
+function paneldnsreseller_TestConnection(array $params): array
 {
-    return PanelDnsResellerService::run('testConnection', $params);
+    return PanelDnsResellerService::testServerConnection($params);
+}
+
+/** The per-service "Check Setup" button: 'success', or what to fix. */
+function paneldnsreseller_checkSetup(array $params): string
+{
+    return PanelDnsResellerService::checkSetup($params);
 }
 
 function paneldnsreseller_resyncStatus(array $params): string
@@ -250,9 +281,8 @@ function paneldnsreseller_AdminSingleSignOn(array $params): array
 }
 
 /**
- * Re-send the welcome email with a fresh SSO link. Useful when the
- * original email was lost, expired, or the client was bulk-synced
- * without a welcome email being sent.
+ * Re-send the welcome email. Useful when the original was lost, or the client was
+ * bulk-synced without one. Answers with the reason when WHMCS did not send it.
  */
 function paneldnsreseller_resendWelcome(array $params): string
 {
@@ -271,7 +301,7 @@ function paneldnsreseller_ListAccounts(array $params): array
 
 /**
  * ServiceSingleSignOn — WHMCS calls this when the client clicks
- * "Login to PanelDNS" on their service page in the client area.
+ * "Open DNS control panel" on their service page in the client area.
  * Works the same as AdminSingleSignOn but is triggered client-side.
  *
  * @return array{success: bool, redirectTo?: string, errorMsg?: string}
@@ -279,6 +309,34 @@ function paneldnsreseller_ListAccounts(array $params): array
 function paneldnsreseller_ServiceSingleSignOn(array $params): array
 {
     return PanelDnsResellerService::clientSso($params);
+}
+
+/**
+ * MANAGE-DNS-01 (v1.10.0): "Manage DNS" among the service's quick actions (the Active
+ * Products panel on the client home page and the service's Actions menu), WHMCS 8.5+.
+ * WHMCS shows it only to users with the `productsso` permission, the one the DNS pages
+ * need. https://developers.whmcs.com/provisioning-modules/custom-actions/
+ *
+ * @return \WHMCS\Module\Server\CustomActionCollection
+ */
+function paneldnsreseller_CustomActions(array $params)
+{
+    $actions   = new \WHMCS\Module\Server\CustomActionCollection();
+    $serviceId = (int) ($params['serviceid'] ?? 0);
+    if ($serviceId > 0) {
+        $actions->add(\WHMCS\Module\Server\CustomAction::factory(
+            'managedns',
+            'Manage DNS',
+            static fn (): array => [
+                'success'    => true,
+                'redirectTo' => PanelDnsEmbeddedDnsManager::absolutePageUrl($serviceId, 'zones'),
+            ],
+            [],
+            [PanelDnsResellerService::MANAGE_PERMISSION],
+            true
+        ));
+    }
+    return $actions;
 }
 
 /**

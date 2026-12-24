@@ -5,7 +5,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * ERR-LEAK-01 (v1.9.6): a client never sees PanelDNS's error text for a request that got
  * no answer or a 5xx; they get one generic line and the detail goes to the module log.
- * PanelDNS's own 4xx wording (validation, quota, rate limit) is still shown.
+ * A 4xx (validation, a limit, a rate limit) is still explained, in the customer's words
+ * (CLIENT-TEXT-01, v1.10.0).
  *
  * Up to 1.9.5 the embedded DNS manager flashed PanelDNS's `error` verbatim. Zone export
  * and import answer 502 with the DNS provider's exception message (BIND over SSH,
@@ -73,7 +74,7 @@ final class ClientErrorMessageTest extends TestCase
     {
         $api = self::api()->on('POST', '/api/v1/zones/9/import', FakeApi::json(502, ['ok' => false, 'error' => self::LEAK, 'code' => 502]));
 
-        $out = $this->post($api, 'do-zone-import', ['zone_id' => 9, 'zone_file' => "@ 3600 IN A 192.0.2.1\n"]);
+        $out = $this->post($api, 'do-zone-import', ['zone_id' => 9, 'zone_file' => "@ 3600 IN A 192.0.2.1\n", 'replace_ok' => '1']);
 
         $this->assertGeneric($out['vars']['flash']);
     }
@@ -118,19 +119,19 @@ final class ClientErrorMessageTest extends TestCase
         $this->assertSame(PanelDnsEmbeddedDnsManager::MSG_SERVER_ERROR, $out['vars']['error']);
     }
 
-    public function test_panel_dns_validation_and_quota_messages_are_still_shown(): void
+    public function test_a_limit_is_explained_in_the_customers_words(): void
     {
         $api = self::api()->on('POST', '/api/v1/zones/9/records', FakeApi::json(422, ['ok' => false, 'error' => 'Sub-client record limit reached.', 'code' => 422]));
 
         $out = $this->post($api, 'do-record-create', ['zone_id' => 9, 'type' => 'A', 'name' => 'www', 'content' => '192.0.2.1']);
 
-        $this->assertSame('Add record failed: Sub-client record limit reached.', $out['vars']['flash']['msg']);
+        $this->assertSame('The record was not added. This domain has reached the number of records in your plan. Delete some you no longer need, or upgrade.', $out['vars']['flash']['msg']);
     }
 
     public function test_a_rate_limit_is_still_explained(): void
     {
-        $resp = ['ok' => false, 'status' => 429, 'error' => 'PanelDNS rate limit reached (retry in 30 seconds).'];
-        $this->assertSame('PanelDNS rate limit reached (retry in 30 seconds).', PanelDnsEmbeddedDnsManager::clientError($resp, 'x'));
+        $resp = ['ok' => false, 'status' => 429, 'error' => 'PanelDNS rate limit reached (retry in 30 seconds).', 'retry_after' => 30];
+        $this->assertSame('That was a lot of requests in a short time. Please wait 30 seconds and try again.', PanelDnsEmbeddedDnsManager::clientError($resp, 'x'));
     }
 
     public function test_the_whmcs_login_button_error_is_generic_on_a_server_failure(): void

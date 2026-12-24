@@ -144,11 +144,11 @@ require $root . '/modules/servers/paneldnsreseller/paneldnsreseller.php';
 require $root . '/modules/servers/paneldnsreseller/hooks.php';
 foreach (['MetaData', 'ConfigOptions', 'CreateAccount', 'SuspendAccount', 'UnsuspendAccount', 'TerminateAccount',
           'ChangePackage', 'ClientArea', 'AdminServicesTabFields', 'ListAccounts', 'AdminSingleSignOn',
-          'ServiceSingleSignOn', 'UsageUpdate'] as $f) {
+          'ServiceSingleSignOn', 'UsageUpdate', 'TestConnection', 'CustomActions', 'checkSetup', 'bulkSync'] as $f) {
     if (!function_exists('paneldnsreseller_' . $f)) { fwrite(STDERR, "missing paneldnsreseller_{$f}\n"); exit(3); }
 }
 foreach (['PanelDnsResellerApi', 'PanelDnsResellerLicenceCheck', 'PanelDnsResellerWelcomeMail', 'PanelDnsResellerDriftSync',
-          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager'] as $c) {
+          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager', 'PanelDnsResellerText'] as $c) {
     if (!class_exists($c, false)) { fwrite(STDERR, "missing class {$c}\n"); exit(4); }
 }
 if (!method_exists('PanelDnsResellerApi', 'getLegalVersion')) { fwrite(STDERR, "no getLegalVersion\n"); exit(5); }
@@ -159,7 +159,8 @@ PHP);
         $this->assertSame(0, $r['code'], "load failed:\n" . $r['out'] . $r['err']);
         $this->assertStringContainsString('LOADED PanelDNS (Reseller', $r['out']);
         // PAY-02: no invoice hook; ADDON-ZONES-01 (v1.9.6): + AddonUnsuspended, AddonCancelled.
-        $this->assertStringContainsString('hooks=12', $r['out']);
+        // MANAGE-DNS-01 (v1.10.0): + ClientAreaDomainDetailsOutput, ClientAreaPrimarySidebar.
+        $this->assertStringContainsString('hooks=14', $r['out']);
     }
 
     private static function normalise(string $path): string

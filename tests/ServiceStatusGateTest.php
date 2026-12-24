@@ -90,7 +90,8 @@ final class ServiceStatusGateTest extends TestCase
         $out = $this->open($status, 'sso');
 
         $this->assertSame('templates/client/overview', $out['templatefile']);
-        $this->assertStringContainsString('DNS management is not available while this service is', (string) $out['vars']['paneldns_notice']);
+        $this->assertSame($out['vars']['paneldns_manage_reason'], $out['vars']['paneldns_notice']);
+        $this->assertNotSame('', (string) $out['vars']['paneldns_notice']);
         $this->assertFalse($out['vars']['paneldns_can_manage']);
         $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/' . self::SUB . '/sso-token'));
     }
@@ -98,7 +99,7 @@ final class ServiceStatusGateTest extends TestCase
     /** @dataProvider inactiveProvider */
     public function test_an_inactive_service_cannot_change_dns(?string $status): void
     {
-        $this->open($status, 'do-zone-delete', ['zone_id' => 9]);
+        $this->open($status, 'do-zone-delete', ['zone_id' => 9, 'confirm_name' => 'example.com']);
         $this->open($status, 'do-record-create', ['zone_id' => 9, 'type' => 'A', 'name' => 'www', 'content' => '192.0.2.1']);
 
         $this->assertSame([], $this->api->callsTo('DELETE', '/api/v1/zones/9'));
@@ -120,16 +121,16 @@ final class ServiceStatusGateTest extends TestCase
         $out = $this->open('Suspended', '');
 
         $this->assertSame('templates/client/overview', $out['templatefile']);
-        $this->assertSame('DNS management is not available while this service is Suspended.', $out['vars']['paneldns_manage_reason']);
+        $this->assertSame('This service is suspended, so you cannot change your DNS right now.', $out['vars']['paneldns_manage_reason']);
         $this->assertSame(['zones' => 1, 'records' => 2], $out['vars']['paneldns_usage']);
         $this->assertSame([], $GLOBALS['__local_api'], 'no permission lookup is needed for an inactive service');
     }
 
     public function test_an_active_service_still_works(): void
     {
-        $out = $this->open('Active', 'do-zone-delete', ['zone_id' => 9]);
+        $out = $this->open('Active', 'do-zone-delete', ['zone_id' => 9, 'confirm_name' => 'example.com']);
 
-        $this->assertSame('templates/client/zones-list', $out['templatefile']);
+        $this->assertSame('templates/client/zones-list.tpl', $out['tabOverviewReplacementTemplate']);
         $this->assertCount(1, $this->api->callsTo('DELETE', '/api/v1/zones/9'));
     }
 }

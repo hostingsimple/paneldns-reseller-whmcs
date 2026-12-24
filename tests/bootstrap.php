@@ -50,7 +50,8 @@ if (!class_exists('\\WHMCS\\Cache\\Store', false)) {
 }
 
 if (!function_exists('decrypt')) {
-    function decrypt(string $s): string { return $s; } // stub — no encryption in tests
+    /** No encryption in tests, unless one sets $GLOBALS['__decrypt'] (KEY-READ-01). */
+    function decrypt(string $s): string { return isset($GLOBALS['__decrypt']) ? $GLOBALS['__decrypt']($s) : $s; }
 }
 
 if (!function_exists('add_hook')) {
@@ -98,3 +99,5 @@ require_once $libDir . '/DriftSync.php';
 require_once $libDir . '/PanelDnsResellerMigration.php';
 
 require __DIR__ . '/Support/FakeApi.php';
+require __DIR__ . '/Support/MiniSmarty.php'; // the client templates
+require __DIR__ . '/Support/WhmcsLocalApi.php';

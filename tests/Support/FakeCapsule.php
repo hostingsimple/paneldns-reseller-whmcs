@@ -4,7 +4,7 @@
  * A recording stand-in for WHMCS's Capsule query builder.
  *
  * Every Capsule::table() call returns a FakeQuery that records its joins, where
- * clauses and terminal operation (get / first / exists / value / update). A test sets
+ * clauses and terminal operation (get / first / exists / value / update / insert). A test sets
  * Capsule::$handler to decide what each terminal returns, and inspects
  * Capsule::$queries afterwards.
  */
@@ -80,14 +80,19 @@ namespace {
         public function whereIn(string $col, array $vals): self { $this->wheres[] = [$col, 'in', $vals]; return $this; }
         public function whereNotIn(string $col, array $vals): self { $this->wheres[] = [$col, 'not in', $vals]; return $this; }
         public function select(...$a): self { $this->selects = is_array($a[0] ?? null) ? $a[0] : $a; return $this; }
-        public function orderBy(...$a): self { return $this; }
-        public function limit(int $n): self { return $this; }
+        /** @var list<string> */
+        public array $orders = [];
+        public ?int $limit = null;
+
+        public function orderBy(...$a): self { $this->orders[] = (string) $a[0]; return $this; }
+        public function limit(int $n): self { $this->limit = $n; return $this; }
 
         public function get(): FakeCollection { return new FakeCollection((array) ($this->resolve('get', null) ?? [])); }
         public function first() { return $this->resolve('first', null); }
         public function exists(): bool { return (bool) $this->resolve('exists', null); }
         public function value(string $col) { return $this->resolve('value', $col); }
         public function update(array $data): int { return (int) ($this->resolve('update', $data) ?? 0); }
+        public function insert(array $data): bool { $this->resolve('insert', $data); return true; }
 
         /** True if a where clause on $col (with $op, and $value if given) exists. */
         public function hasWhere(string $col, string $op = '=', $value = null): bool

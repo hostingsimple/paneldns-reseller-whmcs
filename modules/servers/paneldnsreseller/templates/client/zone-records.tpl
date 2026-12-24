@@ -1,222 +1,194 @@
-{assign var=current_page value="records"}
-<div style="max-width:1100px;margin:24px auto;">
+<div class="dnsm" id="dns-manager">
+<style>{$ui_css nofilter}</style>
 
-<div style="display:flex;gap:2px;border-bottom:1px solid #d1d5db;margin-bottom:18px;flex-wrap:wrap;">
-    <a href="clientarea.php?action=productdetails&id={$service_id}" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Overview</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;background:#fff;border-color:#d1d5db;color:#0891b2;font-weight:600;position:relative;top:1px;">DNS Zones</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-create" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Add Zone</a>
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-import" style="padding:10px 16px;text-decoration:none;color:#374151;font-weight:500;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;font-size:14px;">Import (BIND)</a>
-</div>
-{if $flash}<div style="background:{if $flash.type=='success'}#dcfce7;border:1px solid #86efac;color:#15803d{elseif $flash.type=='warning'}#fef3c7;border:1px solid #fcd34d;color:#92400e{else}#fee2e2;border:1px solid #fca5a5;color:#991b1b{/if};padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">{$flash.msg|escape}</div>{/if}
+    {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
+    <nav class="dnsm-nav" aria-label="DNS">
+        <ul class="nav nav-tabs">
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">Service</a></li>
+            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Domains</a></li>
+            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">Import</a></li>
+        </ul>
+    </nav>
 
-{* Find the record being edited (if any), for pre-filling the form below *}
-{assign var=edit_record value=null}
-{if $edit_record_id}
-    {foreach $records as $r}
-        {if $r.id == $edit_record_id}{assign var=edit_record value=$r}{/if}
-    {/foreach}
-{/if}
+    {if $flash}
+        <div class="alert alert-{if $flash.type == 'success'}success{elseif $flash.type == 'warning'}warning{elseif $flash.type == 'info'}info{else}danger{/if}"
+             role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
+    {/if}
 
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;margin-bottom:14px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <h2 style="margin:0;font-size:18px;color:#111827;">
-            <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zones" style="color:#9ca3af;text-decoration:none;font-weight:400;">DNS Zones</a>
-            <span style="color:#d1d5db;margin:0 6px;">›</span>
-            <span style="font-family:monospace;">{$zone.name|escape}</span>
-        </h2>
-        <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:12px;color:#9ca3af;">{$records|@count} record{if $records|@count != 1}s{/if}</span>
-            {* EXPORT-01: BIND download link — GET, streams file + exits *}
-            <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=zone-export&zone={$zone.id}"
-               style="font-size:12.5px;color:#6b7280;text-decoration:none;border:1px solid #d1d5db;padding:4px 10px;border-radius:5px;font-weight:500;"
-               title="Download this zone as a BIND-format text file">
-                &#8615; Export (BIND)
-            </a>
+    <p><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">All domains</a></p>
+    <div class="dnsm-head">
+        <h2>{$zone.name|escape}</h2>
+        <div class="dnsm-actions">
+            <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-export&amp;zone={$zone.id|escape}">Download records</a>
+            <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import&amp;zone={$zone.id|escape}#dns-manager">Import</a>
+            <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-delete&amp;zone={$zone.id|escape}#dns-manager">Delete domain</a>
         </div>
     </div>
-</div>
 
-{if $error}
-<div style="background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;padding:12px 16px;border-radius:6px;margin-bottom:14px;font-size:13px;">{$error|escape}</div>
-{/if}
+    {if !$zone_live}
+        <div class="alert alert-warning">This domain is saved but not live yet, so its records do not work. Do not change its nameservers until it is live. If this has not changed by tomorrow, contact support.</div>
+    {elseif $nameservers|@count > 0}
+        {* NS-CARD-01: where to point this domain, without going back to the overview. *}
+        <p>Where you bought your domain, set its nameservers to these:</p>
+        <ul class="dnsm-ns dnsm-mono">
+            {foreach $nameservers as $ns}<li>{$ns|escape}</li>{/foreach}
+        </ul>
+    {/if}
 
-{* ── Add / edit form ─────────────────────────────────────────────────── *}
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;margin-bottom:14px;">
-    <h3 style="margin:0 0 14px;font-size:15px;color:#111827;">
-        {if $edit_record}Edit record{else}Add a record{/if}
-    </h3>
-    <form method="POST" action="clientarea.php?action=productdetails&id={$service_id}&customAction={if $edit_record}do-record-update{else}do-record-create{/if}">
-        <input type="hidden" name="csrf" value="{$csrf|escape}">
-        <input type="hidden" name="zone_id" value="{$zone.id}">
-        {if $edit_record}<input type="hidden" name="record_id" value="{$edit_record.id}">{/if}
+    <section class="dnsm-section" aria-labelledby="dnsm-form-title">
+        <h3 id="dnsm-form-title">{if $form.record_id}Edit this record{else}Add a record{/if}</h3>
+        <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction={if $form.record_id}do-record-update{else}do-record-create{/if}#dns-manager">
+            <input type="hidden" name="csrf" value="{$csrf|escape}">
+            {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+            <input type="hidden" name="zone_id" value="{$zone.id|escape}">
+            {if $form.record_id}<input type="hidden" name="record_id" value="{$form.record_id|escape}">{/if}
 
-        <div style="display:grid;grid-template-columns:1fr 130px 2fr 100px 100px;gap:10px;align-items:end;">
-            <div>
-                <label style="display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:4px;">Name</label>
-                <input type="text" name="name" required
-                       value="{if $edit_record}{$edit_record.name|escape}{else}@{/if}"
-                       placeholder="@, www, mail, …"
-                       style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;font-family:monospace;">
+            <div class="dnsm-fields">
+                <div>
+                    <label for="dnsm-type">Type</label>
+                    {if $form.type_fixed}
+                        {* RECORD-LOCK-01: a type this form does not offer keeps its type. *}
+                        <input type="text" class="form-control" id="dnsm-type" name="type" value="{$form.type|escape}" readonly>
+                    {else}
+                        <select class="form-control custom-select" id="dnsm-type" name="type" aria-describedby="dnsm-type-help">
+                            {foreach $types as $type => $help}
+                                <option value="{$type|escape}" data-help="{$help|escape}" data-example="{$examples.$type|escape}"{if $type == $form.type} selected{/if}>{$type|escape}</option>
+                            {/foreach}
+                        </select>
+                    {/if}
+                </div>
+                <div>
+                    <label for="dnsm-name">Name</label>
+                    <input type="text" class="form-control" id="dnsm-name" name="name" value="{$form.name|escape}" maxlength="253"
+                           autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="dnsm-name-help">
+                    <p class="dnsm-help" id="dnsm-name-help">For example www. Leave empty, or use @, for {$zone.name|escape} itself.</p>
+                </div>
+                <div>
+                    <label for="dnsm-value">Value</label>
+                    <input type="text" class="form-control" id="dnsm-value" name="content" value="{$form.content|escape}" required maxlength="4096"
+                           autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="dnsm-value-help">
+                    <p class="dnsm-help" id="dnsm-value-help">{if $form.type_fixed}Change it only if you know this type of record.{else}Example: <span class="dnsm-mono" id="dnsm-example">{$examples[$form.type]|escape}</span>{/if}</p>
+                </div>
+                {if !$form.type_fixed}
+                    <p class="dnsm-help dnsm-wide" id="dnsm-type-help">{$types[$form.type]|escape}</p>
+                    <div id="dnsm-priority-field">
+                        <label for="dnsm-priority">Priority</label>
+                        <input type="number" class="form-control" id="dnsm-priority" name="priority" value="{$form.priority|escape}" min="0" max="65535" inputmode="numeric" aria-describedby="dnsm-priority-help">
+                        <p class="dnsm-help" id="dnsm-priority-help">Only for MX and SRV. The lowest number is tried first, for example 10.</p>
+                    </div>
+                {/if}
             </div>
-            <div>
-                <label style="display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:4px;">Type</label>
-                <select name="type" required style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff;">
-                    {assign var=t value=$edit_record.type|default:"A"}
-                    {foreach from=["A","AAAA","CNAME","MX","TXT","NS","SRV","CAA","PTR","SSHFP","TLSA","NAPTR","HTTPS"] item=opt}
-                        <option value="{$opt}" {if $opt == $t}selected{/if}>{$opt}</option>
-                    {/foreach}
-                </select>
-            </div>
-            <div>
-                <label style="display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:4px;">Content</label>
-                <input type="text" name="content" required
-                       value="{if $edit_record}{$edit_record.content|escape}{/if}"
-                       placeholder="1.2.3.4 / mail.example.com / v=spf1 ~all"
-                       style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;font-family:monospace;">
-            </div>
-            <div>
-                <label style="display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:4px;">TTL (s)</label>
-                <input type="number" name="ttl" min="60" max="86400"
-                       value="{if $edit_record}{$edit_record.ttl|escape}{else}3600{/if}"
-                       style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;">
-            </div>
-            <div>
-                <label style="display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:4px;">Priority</label>
-                <input type="number" name="priority" min="0" max="65535"
-                       value="{if $edit_record && $edit_record.priority !== null}{$edit_record.priority|escape}{/if}"
-                       placeholder="MX/SRV only"
-                       style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;">
-            </div>
-        </div>
 
-        <div style="margin-top:14px;display:flex;gap:8px;">
-            <button type="submit" style="background:#0891b2;color:#fff;padding:8px 18px;border:none;border-radius:6px;font-weight:600;font-size:13px;cursor:pointer;">
-                {if $edit_record}Save changes{else}Add record{/if}
-            </button>
-            {if $edit_record}
-            <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=records&zone={$zone.id}"
-               style="padding:8px 18px;color:#6b7280;text-decoration:none;border:1px solid #d1d5db;border-radius:6px;font-size:13px;">Cancel edit</a>
-            {/if}
-        </div>
-    </form>
-</div>
+            <details{if $form.ttl != '3600'} open{/if}>
+                <summary>Advanced</summary>
+                <div class="form-group">
+                    <label for="dnsm-ttl">Time to live (TTL), in seconds</label>
+                    <input type="number" class="form-control" id="dnsm-ttl" name="ttl" value="{$form.ttl|escape}" min="60" max="86400" inputmode="numeric" aria-describedby="dnsm-ttl-help">
+                    <p class="dnsm-help" id="dnsm-ttl-help">How long others may keep the old value after a change. 3600 is one hour.</p>
+                </div>
+            </details>
 
-{* ── Records table ────────────────────────────────────────────────────── *}
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:0;">
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-        <thead>
-            <tr style="border-bottom:1px solid #e5e7eb;background:#f9fafb;">
-                <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Name</th>
-                <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Type</th>
-                <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Content</th>
-                <th style="text-align:right;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">TTL</th>
-                <th style="text-align:right;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;">Priority</th>
-                <th style="padding:10px 12px;"></th>
-            </tr>
-        </thead>
-        <tbody>
-        {if $records|@count == 0}
-            <tr><td colspan="6" style="text-align:center;padding:36px 0;color:#9ca3af;font-size:13.5px;">No records yet. Add one above.</td></tr>
-        {else}
-            {foreach $records as $r}
-            <tr style="border-bottom:1px solid #f3f4f6;{if $edit_record_id == $r.id} background:#fef9c3;{/if}">
-                <td style="padding:10px 12px;font-family:monospace;">{$r.name|escape}</td>
-                <td style="padding:10px 12px;"><span style="display:inline-block;padding:1px 7px;border-radius:8px;background:#e5e7eb;color:#374151;font-size:11px;font-weight:600;font-family:monospace;">{$r.type|escape}</span></td>
-                <td style="padding:10px 12px;font-family:monospace;word-break:break-all;color:#374151;">{$r.content|escape}</td>
-                <td style="padding:10px 12px;text-align:right;color:#6b7280;">{$r.ttl|escape}</td>
-                <td style="padding:10px 12px;text-align:right;color:#6b7280;">{if $r.priority !== null}{$r.priority|escape}{else}—{/if}</td>
-                <td style="padding:10px 12px;text-align:right;white-space:nowrap;">
-                    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=records&zone={$zone.id}&edit={$r.id}" style="color:#0891b2;text-decoration:none;font-size:12.5px;font-weight:500;margin-right:10px;">Edit</a>
-                    {* TPL-ATTR-01 (v1.9.6): the type travels in an HTML-escaped data attribute
-                       (json_encode's quotes ended the onsubmit attribute early). *}
-                    <form method="POST" action="clientarea.php?action=productdetails&id={$service_id}&customAction=do-record-delete" style="display:inline;"
-                          data-record-type="{$r.type|escape}"
-                          onsubmit="return confirm('Delete this ' + this.getAttribute('data-record-type') + ' record?');">
-                        <input type="hidden" name="csrf" value="{$csrf|escape}">
-                        <input type="hidden" name="zone_id" value="{$zone.id}">
-                        <input type="hidden" name="record_id" value="{$r.id}">
-                        <button type="submit" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:12.5px;font-weight:500;">Delete</button>
-                    </form>
-                </td>
-            </tr>
-            {/foreach}
-        {/if}
-        </tbody>
-    </table>
-</div>
-
-{* NS-CARD-01: always show nameservers on the records page so clients know
-   where to point their domains without navigating back to the overview. *}
-{if $nameservers && $nameservers|@count > 0}
-<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-top:14px;">
-    <div style="font-size:11.5px;font-weight:600;color:#166534;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">
-        &#x1F310; Point your domain to these nameservers
-    </div>
-    {foreach from=$nameservers item=ns}
-    <div style="font-family:monospace;font-size:13.5px;font-weight:600;color:#111827;padding:3px 0;">{$ns|escape}</div>
-    {/foreach}
-</div>
-{/if}
-
-{* DNSSEC-01: DNSSEC signing card. Only shown when the zone has a provider
-   that supports DNSSEC ($dnssec is non-null). Hides silently for provider-less
-   zones or providers that return a non-2xx on the DNSSEC endpoint. *}
-{if $dnssec !== null}
-<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px 20px;margin-top:14px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-        <div style="display:flex;align-items:center;gap:10px;">
-            <span style="font-size:14px;font-weight:600;color:#111827;">DNSSEC Signing</span>
-            {if $dnssec.enabled}
-            <span style="display:inline-block;padding:2px 9px;border-radius:8px;background:#dcfce7;color:#166534;font-size:11.5px;font-weight:600;">&#10003; Enabled</span>
-            {else}
-            <span style="display:inline-block;padding:2px 9px;border-radius:8px;background:#f3f4f6;color:#6b7280;font-size:11.5px;font-weight:600;">Disabled</span>
-            {/if}
-        </div>
-        <form method="POST" action="clientarea.php?action=productdetails&id={$service_id}&customAction=do-dnssec-toggle"
-              onsubmit="return confirm('{if $dnssec.enabled}Disable DNSSEC signing on this zone? Remember to remove the DS records from your registrar.{else}Enable DNSSEC signing on this zone?{/if}');">
-            <input type="hidden" name="csrf"    value="{$csrf|escape}">
-            <input type="hidden" name="zone_id" value="{$zone.id}">
-            <input type="hidden" name="enable"  value="{if $dnssec.enabled}0{else}1{/if}">
-            <button type="submit"
-                    style="padding:6px 14px;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid {if $dnssec.enabled}#fca5a5;background:#fee2e2;color:#991b1b{else}#93c5fd;background:#eff6ff;color:#1d4ed8{/if};">
-                {if $dnssec.enabled}Disable DNSSEC{else}Enable DNSSEC{/if}
-            </button>
+            <div class="dnsm-actions dnsm-submit">
+                <button type="submit" class="btn btn-primary">{if $form.record_id}Save record{else}Add record{/if}</button>
+                {if $form.record_id}<a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager">Cancel</a>{/if}
+            </div>
+            <p class="dnsm-help">Changes can take a few hours to reach everyone.</p>
         </form>
-    </div>
+    </section>
 
-    {if $dnssec.enabled && $dnssec.ds_records|@count > 0}
-    <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;">
-        <div style="font-size:11.5px;font-weight:600;color:#92400e;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">
-            &#x26A0;&#xFE0F; Add these DS records at your domain registrar to complete DNSSEC
-        </div>
-        {foreach from=$dnssec.ds_records item=ds}
-        <div style="font-family:monospace;font-size:12px;color:#1c1917;background:#fff;border:1px solid #fde68a;border-radius:4px;padding:6px 10px;margin-bottom:4px;word-break:break-all;user-select:all;">{$ds|escape}</div>
-        {/foreach}
-        {if $dnssec.algorithm}
-        <div style="font-size:11px;color:#78716c;margin-top:6px;">Algorithm: {$dnssec.algorithm|escape}</div>
+    <section class="dnsm-section" aria-labelledby="dnsm-records-title">
+        <h3 id="dnsm-records-title">Records</h3>
+        {if $error}
+            <div class="alert alert-danger" role="alert">
+                <p>{$error|escape}</p>
+                <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager">Try again</a>
+            </div>
+        {else}
+            <p>{if $records_limit > 0}{$records_total|escape} of {$records_limit|escape} used.{else}{$records_total|escape} in total.{/if}
+                {if $records|@count < $records_total}The first {$records|@count} are shown.{/if}</p>
+            {if $records|@count == 0}
+                <p>No records yet. Add one above.</p>
+            {else}
+                <table class="table" role="table" aria-labelledby="dnsm-records-title">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th role="columnheader" scope="col">Type</th>
+                            <th role="columnheader" scope="col" class="dnsm-name">Name</th>
+                            <th role="columnheader" scope="col">Value</th>
+                            <th role="columnheader" scope="col" class="dnsm-actions-cell">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                    {foreach $records as $r}
+                        <tr role="row">
+                            <td role="cell" data-label="Type">{$r.type|escape}</td>
+                            <td role="cell" data-label="Name" class="dnsm-mono">{$r.host|escape}</td>
+                            <td role="cell" data-label="Value"><span class="dnsm-mono">{$r.content|escape}</span>{if $r.shows_priority}<div class="dnsm-help">Priority {$r.priority|escape}</div>{/if}</td>
+                            <td role="cell" class="dnsm-actions-cell">
+                                {if $r.lock}
+                                    <span class="dnsm-help">{$r.lock|escape}</span>
+                                {else}
+                                    <div class="dnsm-actions">
+                                        <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}&amp;edit={$r.id|escape}#dns-manager" aria-label="Edit {$r.type|escape} record {$r.host|escape}, {$r.content|escape}">Edit</a>
+                                        <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=record-delete&amp;zone={$zone.id|escape}&amp;record={$r.id|escape}#dns-manager" aria-label="Delete {$r.type|escape} record {$r.host|escape}, {$r.content|escape}">Delete</a>
+                                    </div>
+                                {/if}
+                            </td>
+                        </tr>
+                    {/foreach}
+                    </tbody>
+                </table>
+            {/if}
         {/if}
-    </div>
+    </section>
+
+    {* DNSSEC-01: hidden when the domain is on no DNS server, or on one without DNSSEC. *}
+    {if $dnssec}
+    <section class="dnsm-section" aria-labelledby="dnsm-dnssec-title">
+        <h3 id="dnsm-dnssec-title">DNSSEC (advanced)</h3>
+        {if $dnssec.disable_pending}
+            <p><strong>Waiting for your registrar.</strong> DNSSEC switches off by itself once the DS record is gone there. This can take a day or two.</p>
+        {elseif $dnssec.enabled}
+            <p>DNSSEC is on.{if $dnssec.last_synced} Last checked {$dnssec.last_synced|escape}.{/if}</p>
+            {if $dnssec.ds_records|@count > 0}
+                <p>To finish, give this DS record to the company where you bought the domain:</p>
+                {foreach $dnssec.ds_records as $ds}<div class="dnsm-ds dnsm-mono">{$ds|escape}</div>{/foreach}
+            {else}
+                <p>The DS record for your registrar is not ready yet. Look again in a few minutes.</p>
+            {/if}
+            {* DNSSEC-OFF-01: the registrar's DS record first, or the domain stops working. *}
+            <details>
+                <summary>Turn DNSSEC off</summary>
+                <p>Do this in order, or your domain can stop working:</p>
+                <ol>
+                    <li>At the company where you bought the domain, remove the DS record.</li>
+                    <li>Wait a day, so that the change reaches everyone.</li>
+                    <li>Turn DNSSEC off here.</li>
+                </ol>
+                <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-dnssec-toggle#dns-manager">
+                    <input type="hidden" name="csrf" value="{$csrf|escape}">
+                    {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+                    <input type="hidden" name="zone_id" value="{$zone.id|escape}">
+                    <input type="hidden" name="enable" value="0">
+                    <label class="dnsm-check">
+                        <input type="checkbox" name="ds_removed" value="1" required>
+                        <span>I removed the DS record at my registrar, or never added it.</span>
+                    </label>
+                    <div class="dnsm-actions dnsm-submit"><button type="submit" class="btn btn-danger">Turn DNSSEC off</button></div>
+                </form>
+            </details>
+        {else}
+            <p>DNSSEC lets others check that your DNS answers are genuine. After you turn it on, you add one record at the company where you bought the domain.</p>
+            <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-dnssec-toggle#dns-manager">
+                <input type="hidden" name="csrf" value="{$csrf|escape}">
+                {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
+                <input type="hidden" name="zone_id" value="{$zone.id|escape}">
+                <input type="hidden" name="enable" value="1">
+                <button type="submit" class="btn btn-default">Turn DNSSEC on</button>
+            </form>
+        {/if}
+    </section>
     {/if}
 
-    {if $dnssec.enabled && $dnssec.ds_records|@count == 0}
-    <div style="font-size:12.5px;color:#6b7280;margin-top:4px;">
-        DNSSEC is enabled. DS records are not yet available — they will appear after the provider has finished signing the zone.
-        Refresh this page in a few seconds to check.
-    </div>
-    {/if}
-
-    {if !$dnssec.enabled}
-    <div style="font-size:12px;color:#9ca3af;margin-top:4px;">
-        Enabling DNSSEC allows resolvers to verify that your DNS records haven't been tampered with.
-        After enabling, add the DS records shown here to your domain registrar.
-    </div>
-    {/if}
-</div>
-{/if}
-
-<div style="margin-top:14px;text-align:center;font-size:12px;color:#9ca3af;">
-    Need advanced features?
-    <a href="clientarea.php?action=productdetails&id={$service_id}&customAction=sso" style="color:#0891b2;">Open in full DNS portal →</a>
-</div>
-
+<script>{$ui_js nofilter}</script>
 </div>
