@@ -111,9 +111,9 @@ You must have an active PanelDNS account with at least one reseller org.
 1. **Download** the latest `paneldns-reseller-whmcs-X.X.X.zip` from
    [Releases](https://github.com/hostingsimple/paneldns-reseller-whmcs/releases)
 2. **Extract** the ZIP into your WHMCS root — it adds `modules/servers/paneldnsreseller/`
-3. **Generate an API token** in your PanelDNS dashboard → Settings → API Tokens, with the
+3. **Generate an API token** in your PanelDNS dashboard → Account → Integrations → API tokens, with the
    scopes `sub_clients:read`, `sub_clients:write`, `zones:read`, `zones:write`,
-   `records:read`, `records:write`, or the `billing` preset where offered. Tokens expire:
+   `records:read`, `records:write`, or **Access → Billing module** where offered. Tokens expire:
    after 90 days, billing tokens after up to 365 (INSTALL.md, Step 1)
 4. **Add a server** in WHMCS Admin → Setup → Servers, module *PanelDNS (Reseller — Sub-client
    DNS Hosting)*, and paste the token as the Access Hash

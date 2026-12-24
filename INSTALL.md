@@ -24,12 +24,12 @@ organisation reviews DNS changes before they go live, a change made with another
 token waits for approval, and so does every change your customers make.
 
 1. Log in to your PanelDNS reseller dashboard
-2. Go to **Settings → API Tokens**
-3. Click **Create Token** and give it a name, e.g. `WHMCS Module`
-4. If the form offers the **billing** preset, choose it and enter the public IP address of
-   your WHMCS server as the allowed address. A billing token works for up to 365 days and
-   only from that address.
-5. If there is no billing preset, select these six scopes: `sub_clients:read`,
+2. Go to **Account → Integrations → API tokens** (**Settings → API Tokens** in older versions)
+3. Click **New token** and give it a name, e.g. `WHMCS Module`
+4. If **Access** offers **Billing module**, choose it, enter the public IP address of your WHMCS
+   server in the IP allowlist, and pick the latest expiry date it allows. Such a token works
+   for up to 365 days, and only from that address.
+5. If there is no such choice, select these six scopes: `sub_clients:read`,
    `sub_clients:write`, `zones:read`, `zones:write`, `records:read`, `records:write`.
    Such a token works for **90 days**. Do not limit it to selected domains.
 6. Click **Create** and copy the token. **It is shown only once.** Keep it in your password
@@ -42,10 +42,10 @@ customers' DNS pages. Domains keep working.
 
 1. Put the expiry date in your calendar, one week early. **Test Connection** and **Check
    Setup** also show how many days are left, on a PanelDNS that reports it, and warn from 14
-   days before.
+   days before. PanelDNS emails the person who made the token 7 days and 1 day before.
 2. Create a new token the same way.
 3. Paste it into the server's **Access Hash** (Step 3), save, and click **Test Connection**.
-4. Delete the old token in PanelDNS.
+4. Revoke the old token in PanelDNS.
 
 Your customers' accounts and domains are not affected by a new token.
 
@@ -152,9 +152,12 @@ The "server" in WHMCS represents your connection to the PanelDNS API.
 ### Set a default DNS server in PanelDNS
 
 New domains go on your organisation's **default DNS server**. Without one, a new domain is
-saved but does not work, and the customer reads that it is not live yet. Set the default in
-PanelDNS before you sell. To put the domains of one product on another server, enter that
-server's number in the product's **DNS Server ID** (Step 4).
+saved but does not work, and the customer reads that it is not live yet. Before you sell, choose
+it in PanelDNS under **DNS → DNS servers → Default DNS server** (as an owner or admin). If your
+PanelDNS does not have that setting yet, use **DNS Server ID** (Step 4) on the product.
+
+To put the domains of one product on another server, enter that server's number in the product's
+**DNS Server ID**. The number is in the address of the server's edit page in PanelDNS.
 
 ### Choosing your hostname
 
@@ -164,8 +167,9 @@ that page.
 
 **Recommended: your own portal address**, e.g. `dns.yourbrand.com`.
 
-1. Set it up in **PanelDNS → Settings → Portal Domain** and wait until PanelDNS shows it as
-   verified and active. Before that, HTTPS does not work on it.
+1. Set it up in PanelDNS under **Settings → Branding** and wait until it is verified and active
+   ([White-labelling](https://devdocs.paneldns.com/portal/white-labelling)). Before that, HTTPS
+   does not work on it.
 2. Enter it as the hostname here.
 
 Customers then see only your brand. A recent PanelDNS uses your verified portal address for
@@ -617,14 +621,14 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 - **"API key unreadable"** — WHMCS could not decrypt the stored token. Paste the token into
   Access Hash again and save
 - **"Authentication failed"** — the token is wrong, deleted or expired (90 days unless it is a
-  billing token, Step 1)
+  billing module token, Step 1)
 - Check that the token has the `sub_clients:read` and `sub_clients:write` scopes and is not
   limited to selected domains
 - Check WHMCS Module Log for the exact error response from PanelDNS
 - `REST API tokens is turned off on this platform.` — the PanelDNS operator has switched
   the API off for the whole instance; your token works again when they switch it back on
 - `This token is restricted to specific IP addresses.` — add your WHMCS server's IP to
-  the token's allowlist in PanelDNS (Settings → API Tokens → Edit)
+  the token's IP allowlist in PanelDNS (Account → Integrations → API tokens)
 
 ### CreateAccount returns an error
 
