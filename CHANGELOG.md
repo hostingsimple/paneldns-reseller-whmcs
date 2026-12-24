@@ -4,10 +4,88 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
-## [Unreleased]
+## [1.10.0] — 2026-12-24
+
+Everything a reseller needs to sell with this module and a customer needs to use it: the
+customer pages are rebuilt, and the setup path says what is missing. It works with older
+PanelDNS versions; what needs a newer one is marked.
+
+**Before you upgrade:** check your product addons. Every addon whose name ends in `+N Zones` or
+`+N Domains` now adds domains to the service it is on. After it, replace the welcome email
+(INSTALL.md, Step 5) and click **Test Connection** once.
+
+### Added
+
+- **Setup check (SETUP-CHECK-01).** Test Connection, and **Check Setup** on a service, now say
+  what needs attention: missing token scopes, days left on the token, no default DNS server, no
+  welcome email template. They fail only for what stops the module: an unreadable or refused
+  token, one limited to selected domains, or one without the `sub_clients` scopes. The token
+  details need a PanelDNS that has `GET /api/v1/token`; an older one skips them.
+- **The customer's own domains (OWN-DOMAINS-01, ORDER-DOMAIN-01).** Customers see the other active
+  domains on their account with an **Add** button. The domain of a new order is added at once
+  when it is Active on the client's account and **Auto-Create Zone** is on.
+- **"Manage DNS" where customers look (MANAGE-DNS-01).** On each domain's page, in its menu, and in
+  the service's quick actions (WHMCS 8.5+).
+- **Product option "Records for New Domains" (`configoption15`, DEFAULT-RECORDS-01).** Records added
+  to every new domain, for example your web and mail server.
+- **Product option "DNS Server ID" (`configoption14`, ZONE-SERVER-01).** Puts the new domains of a
+  product on a chosen DNS server. Blank uses the default server of your PanelDNS organisation.
+- **Product option "Report Counts as Disk/Bandwidth Usage" (`configoption13`), off by default
+  (USAGE-OPTIN-01).** The figures are counts (zones as disk, records as bandwidth), while WHMCS
+  shows these fields as MB and bills them when a product has Overages Billing on. Nothing is
+  written, and PanelDNS is not called, until a product ticks it. A ticked product with
+  Overages Billing on is still skipped, with an Activity Log line. Untick the option before
+  turning Overages Billing on, and clear the old figures: counts already written stay in WHMCS.
+
+### Changed
+
+- **New customer pages.** They use the classes of the WHMCS theme (Twenty-One, Nexus, Six) and work
+  at 360 px, with the keyboard and with a screen reader. Deleting a domain or a record has its own
+  page; a domain is deleted only when its name is typed, and an import asks for a confirmation.
+- **The client area no longer names PanelDNS (CLIENT-TEXT-01).** That covers the login button (now
+  "Open DNS control panel"), every page and message, the page source and downloaded zone files.
+  Messages from the API are put in the customer's words; the original is in the module log.
+- **The welcome email links to the service page (WELCOME-LINK-01),** not to a sign-in link that
+  stopped working after 60 seconds. New merge fields `{$dns_manage_url}`, `{$dns_nameservers}`,
+  `{$dns_portal_url}` and `{$dns_soa_email}`; the old ones still work. INSTALL.md has the text to
+  paste.
+- **Zone-pack addons can carry your own brand:** any name ending in `+N Zones` or `+N Domains`, not
+  only `PanelDNS +N Zones`.
+- INSTALL.md: tokens expire and how to renew them, product type *Other*, what customers see of the
+  server hostname, and that a suspension does not take domains offline.
 
 ### Fixed
 
+- **A new domain could be saved on no DNS server without anyone knowing (ZONE-SERVER-01).** The domain
+  is kept, the Activity Log says so, and the customer reads that it is not live yet.
+- **Test Connection failed for a token stored as plain text (KEY-READ-01).** WHMCS decrypts the Access
+  Hash for some calls and not for others. The module now recognises the token either way, in the
+  daily jobs too, and says "API key unreadable" instead of sending something that is not a token.
+- **Test Connection returned a string (TESTCONN-01)** where WHMCS expects an array.
+- **A missing email template or a failed send was silent.** It is now in the Activity Log, and
+  **Resend Welcome Email** says why.
+- **A refused form lost what was typed, an edit turned into a new record, and a refresh sent the form
+  again (FORM-KEEP-01, EDIT-MODE-01, REDIRECT-02).** A form that was open too long now says so.
+- **The Bulk Sync button never appeared (BULK-BUTTON-01).** It was offered through a function WHMCS
+  does not have. It is now a button on every service, needs the admin permission "Perform Server
+  Operations", and uses the options of the order and the active addons for the limits.
+- **Server Sync matched no service (SYNC-ID-01).** The module now returns the fields WHMCS documents
+  and keeps the sub-client ID in the service's Username too, replacing what was there: on Create,
+  and in the daily run for existing services.
+- **The record total was compared with the limit of a single domain (RECORD-LIMIT-01).** The total now
+  stands alone, and each domain shows its own count. At the domain limit customers get an upgrade
+  link instead of a form that fails.
+- **Locked records had buttons that failed, and editing an ALIAS record could turn it into an A
+  record (RECORD-LOCK-01).** They now say why they are locked, and the type is kept.
+- **Turning DNSSEC off (DNSSEC-OFF-01):** customers are told to remove the DS record at their registrar
+  first, and read "Waiting for your registrar" while PanelDNS waits for it.
+- **"Record added" was shown for a change that waits for approval (APPROVAL-01).** It now says "Sent for
+  approval".
+- **Some WHMCS service passwords made the order fail (NO-PASSWORD-01).** The password is no longer sent.
+- **The daily status check looked at the same 100 services every day (DRIFT-CURSOR-01).** It continues
+  where the last run stopped.
+- **A service the daily check had suspended was suspended in PanelDNS again after it was lifted there
+  (DRIFT-MARK-01).** The check marks such a service and reports the difference instead.
 - **`UsageUpdate` had no effect (USAGE-SRV-01).** WHMCS calls it once a day per server, with
   server details only, and expects the module to write `tblhosting`. The module looked for
   one service's id and returned an array nothing reads. It now finds the Active and
@@ -18,18 +96,12 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
   per day; a larger server is covered in turn. A 429, a refused key or three connection
   failures in a row stop the run.
 
-### Added
-
-- **Product option "Report Counts as Disk/Bandwidth Usage" (`configoption13`), off by default
-  (USAGE-OPTIN-01).** The figures are counts (zones as disk, records as bandwidth), while WHMCS
-  shows these fields as MB and bills them when a product has Overages Billing on. Nothing is
-  written, and PanelDNS is not called, until a product ticks it. A ticked product with
-  Overages Billing on is still skipped, with an Activity Log line. Untick the option before
-  turning Overages Billing on, and clear the old figures: counts already written stay in WHMCS.
-
 ### Tests
 
-New `UsageUpdateTest`.
+605 tests, 1,810 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+`ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `CustomerTextTest` and
+`UsageUpdateTest`. The page tests render the real templates, and one feeds every template hostile
+values. Tests of the old pages, texts and email now expect the new ones.
 
 ---
 

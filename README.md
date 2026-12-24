@@ -12,12 +12,12 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 
 | Lifecycle | What happens |
 |---|---|
-| Client orders product | Sub-client created in PanelDNS, welcome email sent with portal login |
-| Admin suspends service | Sub-client suspended in PanelDNS |
+| Client orders product | Sub-client created in PanelDNS, the ordered domain added, welcome email sent with a link to the service and the nameservers |
+| Admin suspends service | Sub-client suspended in PanelDNS: the customer can no longer change DNS, but their domains keep working |
 | Admin unsuspends | Sub-client re-activated |
 | Client pays an overdue invoice | WHMCS unsuspends a service it suspended for non-payment (Automation Settings → Enable Unsuspension), which re-activates the sub-client. A suspension with any other reason stays |
 | Admin terminates | The sub-client is deleted, and PanelDNS (3.106.1+) deletes its zones with it; Panel Sync zones go back to your org instead (or it is suspended for a configurable grace period, and deleted when it ends) |
-| Admin changes package | Zone and record limits updated (zone limit = plan + active "PanelDNS +N Zones" addons) |
+| Admin changes package | Zone and record limits updated (zone limit = plan + active "+N Zones" or "+N Domains" addons) |
 | Client updates profile | Name synced to PanelDNS automatically (the email stays fixed — it is the sub-client's sign-in identity) |
 
 ### Additional features
@@ -26,6 +26,14 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   the WHMCS client area without leaving your billing portal. Available for Active
   services, to the account owner and to users with the **Perform Single Sign-On**
   permission (v1.9.6)
+- **Your brand only** (v1.10.0) — the client area, its messages and downloaded files do not name
+  PanelDNS, and the pages use the classes of your own WHMCS theme, on phones too
+- **Add a domain with one click** (v1.10.0) — customers see their other active domains with an
+  Add button, and find **Manage DNS** on each domain's page and in the service's quick actions
+- **Records for new domains** (v1.10.0) — a list per product, for example your web and mail
+  server, that is added to every new domain
+- **Setup check** (v1.10.0) — Test Connection and the Check Setup button say what is missing: token
+  scopes, days left, default DNS server, email template
 - **DNSSEC signing** — clients can enable/disable DNSSEC on each zone from the record
   manager; DS records are displayed for submission at the domain registrar (requires
   PanelDNS 3.24+, silently hidden for older installs or providers without DNSSEC support)
@@ -46,15 +54,15 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 - **Zones only for the client's own domains** — clients can add zones only for domains
   that are Active on their own WHMCS account, unless the product allows others; even
   then, never a name that overlaps another customer's zone (v1.9.5)
-- **Addon products for extra zones** — sell addons named exactly `PanelDNS +N Zones`
-  (e.g. "PanelDNS +10 Zones"). The zone limit is always the plan's limit plus the active
+- **Addon products for extra zones** — sell addons whose name ends in `+N Zones` or `+N Domains`
+  (e.g. "Acme DNS +10 Domains"). The zone limit is always the plan's limit plus the active
   zone packs, so activation raises it, suspension lowers it, and unsuspending or a package
   change keeps it right. Other addons never change the limit (v1.9.6)
-- **Live usage panel** — the admin service detail page shows zones/records used vs
-  limit with colour-coded progress bars and the actual zone names
+- **Live usage panel** — the admin service detail page shows domains used vs limit, the total
+  number of records and the actual zone names
 - **Zone health widget** — clients see any non-active zones flagged at the top of
   their client area so they spot problems immediately
-- **Bulk sub-client sync** — a server-level button provisions all existing WHMCS
+- **Bulk sub-client sync** — a button on any service of the server provisions all existing WHMCS
   clients in one run; idempotent (safe to re-run at any time). A client whose email
   already has a PanelDNS sub-client is listed for review and never linked automatically
 - **Daily drift sync** — a background job compares WHMCS and PanelDNS statuses. WHMCS is
@@ -105,7 +113,8 @@ You must have an active PanelDNS account with at least one reseller org.
 2. **Extract** the ZIP into your WHMCS root — it adds `modules/servers/paneldnsreseller/`
 3. **Generate an API token** in your PanelDNS dashboard → Settings → API Tokens, with the
    scopes `sub_clients:read`, `sub_clients:write`, `zones:read`, `zones:write`,
-   `records:read`, `records:write` (tokens made before PanelDNS 3.98.0 should be re-made)
+   `records:read`, `records:write`, or the `billing` preset where offered. Tokens expire:
+   after 90 days, billing tokens after up to 365 (INSTALL.md, Step 1)
 4. **Add a server** in WHMCS Admin → Setup → Servers, module *PanelDNS (Reseller — Sub-client
    DNS Hosting)*, and paste the token as the Access Hash
 
@@ -127,7 +136,7 @@ are available:
 |---|---|---|
 | Zone Limit | 5 | Maximum DNS zones this sub-client can create. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Zone Limit`. |
 | Max Records Per Zone | 100 | Maximum DNS records per zone. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Max Records Per Zone`. |
-| Send Welcome Email | Yes | Email the client a portal login link and nameserver details on provisioning. |
+| Send Welcome Email | Yes | Email the client a link to their service page and their nameservers on provisioning. Needs the email template of INSTALL.md, Step 5. |
 | NS1–NS4 Hostname | **(blank)** | Override the nameservers shown in the welcome email, service notes and overview for this product (white-label branding). Leave blank to use the org's effective nameservers. The records page shows each zone's own nameservers when PanelDNS has them. |
 | SOA Email | **(blank)** | Override the SOA contact email shown in the welcome email. |
 | Auto-Create Zone on Domain Order | Yes | Automatically create a DNS zone when a domain on the client's account is registered, or its transfer completes (`DomainTransferCompleted`). A transfer that has only been submitted creates nothing. If the client has several DNS services with this on, the one ordered with the domain gets the zone; if none was, nothing is created and the Activity Log says why. |
@@ -135,6 +144,8 @@ are available:
 | Termination Grace Period (Days) | 0 | Days to wait before permanently deleting the sub-client after termination. 0 = delete immediately. Sub-client is suspended during the grace period and hard-deleted nightly once it expires. Its zones are deleted with it; during the grace period they keep resolving. |
 | Allow Zones for Domains Not in This Account | **No** | `configoption12`, added in 1.9.5. **Off:** a client can add a zone only for a domain that is Active on their own WHMCS account. **On:** any name, except one that equals, contains or sits inside another customer's zone (or one of your org's own zones). Turn it on only if your customers host domains registered elsewhere. A zone for a domain the client does not own takes over that domain's DNS once it points at your nameservers. |
 | Report Counts as Disk/Bandwidth Usage | **No** | `configoption13`. Leave off unless you want zone and record counts in WHMCS's disk and bandwidth usage fields, which WHMCS labels MB. Skipped while Overages Billing is on for the product. |
+| DNS Server ID | **(blank)** | `configoption14`, added in 1.10.0. The number of the PanelDNS DNS server for new domains of this product. Blank uses the organisation's default DNS server. |
+| Records for New Domains | **(blank)** | `configoption15`, added in 1.10.0. Records added to every new domain, one per line: name, type, value. See INSTALL.md, Step 4. |
 
 ### Per-order zone limits with WHMCS Configurable Options
 
@@ -152,15 +163,16 @@ product-level Zone Limit only if it is not set.
 | Button / link | What it does |
 |---|---|
 | **Login to PanelDNS as Client** **(link)** | Mints a 60-second SSO token and redirects the admin's browser to the sub-client's authenticated portal session |
-| Test Connection | Verifies API connectivity for this service's server |
-| Resend Welcome Email | Mints a fresh SSO token and re-sends the full welcome email to the client |
+| Check Setup | Tests the connection for this service and says what needs attention: token scopes and expiry, default DNS server, email template |
+| Resend Welcome Email | Sends the welcome email again, and says why when it cannot |
 | Resync Status | Pulls the latest sub-client summary from PanelDNS and refreshes the admin tab |
+| Bulk Sync (all services on this server) | Creates PanelDNS sub-clients for all unprovisioned Active/Suspended services on this server in one run; services whose client email already has a sub-client are listed for review, never linked. Needs the admin permission **Perform Server Operations** |
 
 **Server-level** (visible on the WHMCS Server configuration page):
 
 | Button | What it does |
 |---|---|
-| Bulk Sync Sub-clients | Creates PanelDNS sub-clients for all unprovisioned Active/Suspended services on this server in one run; services whose client email already has a sub-client are listed for review, never linked |
+| Test Connection | The same check as Check Setup, for the server |
 | List Accounts / Sync | Built-in WHMCS tool — compares all sub-clients returned by the module against WHMCS services to surface orphaned or unprovisioned accounts |
 
 ---
@@ -171,11 +183,13 @@ product-level Zone Limit only if it is not set.
 modules/servers/paneldnsreseller/      ← what the release ZIP installs
 ├── paneldnsreseller.php               WHMCS module functions (paneldnsreseller_*)
 ├── hooks.php                          cron, domain, addon and client-edit hooks
-├── templates/client/*.tpl             client-area pages (?customAction=zones, records, …)
+├── templates/client/                  client-area pages (?customAction=zones, records, …)
 └── lib/
     ├── PanelDnsResellerService.php    lifecycle, SSO, admin tab, client area
     ├── PanelDnsResellerHooks.php      hook logic (domain/addon/grace/client edit)
     ├── PanelDnsResellerMigration.php  pre-1.9.3 module-name migration
+    ├── PanelDnsResellerModule.php     the module version
+    ├── PanelDnsResellerText.php       texts and wording for customers
     ├── EmbeddedDnsManager.php         in-WHMCS zone + record manager
     └── PanelDnsApi.php, LicenceCheck.php, DriftSync.php, WelcomeMail.php
                                        ← copied from shared/ by build.php (not committed)
@@ -217,6 +231,10 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   place as org-level zones; the Activity Log says so.
 - **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
   the client sees PanelDNS's warning instead of "Zone deleted.".
+- **Forms (v1.10.0).** After a change the browser is redirected, so a refresh does not send it
+  again. Deleting a domain asks for its name, and importing records asks for a confirmation.
+- **The WHMCS service password is never sent (v1.10.0).** PanelDNS accounts are created without a
+  password; customers sign in through WHMCS or set one at the portal.
 - **The User-Agent names the real version (v1.9.9).** API calls send
   `paneldns-whmcs/<module version>`; earlier versions sent `paneldns-whmcs/0.1.0`.
 - **Service notes are kept (v1.9.8).** The module writes the nameservers into its own
@@ -225,7 +243,8 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
 - **WHMCS is the source of truth for status (v1.9.6).** The drift sync never makes a
   service less restricted than WHMCS has it and never terminates a service because
   PanelDNS answered "not found".
-- **Only named zone packs add zones (v1.9.6).** An addon must be named `PanelDNS +N Zones`;
+- **Only named zone packs add zones (v1.9.6).** An addon's name must end in `+N Zones` or
+  `+N Domains` (up to 1.9.9 only `PanelDNS +N Zones`);
   the limit is recomputed from the plan and the active packs, not adjusted.
 - **Strict sub-client ids (v1.9.6).** Every nightly job and hook reads the sub-client id
   from Dedicated IP as a plain whole number only; an IP address there is never read as an
@@ -250,8 +269,8 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   this client's. The check follows every page of the zone list and refuses the name if a
   lookup fails. Auto-create runs only for a domain on the client's account, on
   registration or a *completed* transfer. It never runs when a transfer is only submitted.
-  When PanelDNS refuses a name as taken, the client sees only "This zone name is
-  unavailable." and the detail goes to the Activity Log, so customers cannot find out which
+  When PanelDNS refuses a name as taken, the client sees only that the name is not
+  available and the detail goes to the Activity Log, so customers cannot find out which
   names other customers host.
 - **A payment never lifts a suspension through the module (v1.9.5).** The module has no
   invoice hook. Up to 1.9.4 it registered one (`InvoicePaymentSuccess`, a name WHMCS does

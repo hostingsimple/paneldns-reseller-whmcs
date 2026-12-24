@@ -17,46 +17,58 @@ You need:
 
 ## Step 1 — Generate a PanelDNS API token
 
-The module authenticates to PanelDNS using a Sanctum Bearer token scoped to your
-reseller org. Never share this token.
+The module signs in to PanelDNS with an API token of your organisation. Never share it.
+
+Create it while signed in as the **owner or an admin** of the organisation. If your
+organisation reviews DNS changes before they go live, a change made with another member's
+token waits for approval, and so does every change your customers make.
 
 1. Log in to your PanelDNS reseller dashboard
 2. Go to **Settings → API Tokens**
-3. Click **Create Token**
-4. Give it a name, e.g. `WHMCS Module`
-5. Select these six scopes:
-   - `sub_clients:read`
-   - `sub_clients:write`
-   - `zones:read`
-   - `zones:write`
-   - `records:read`
-   - `records:write`
-6. Click **Create** — copy the token shown. **It is only displayed once.**
+3. Click **Create Token** and give it a name, e.g. `WHMCS Module`
+4. If the form offers the **billing** preset, choose it and enter the public IP address of
+   your WHMCS server as the allowed address. A billing token works for up to 365 days and
+   only from that address.
+5. If there is no billing preset, select these six scopes: `sub_clients:read`,
+   `sub_clients:write`, `zones:read`, `zones:write`, `records:read`, `records:write`.
+   Such a token works for **90 days**. Do not limit it to selected domains.
+6. Click **Create** and copy the token. **It is shown only once.** Keep it in your password
+   manager.
 
-> Store the token somewhere safe (e.g. your password manager). If you lose it,
-> revoke the old one and create a new one — existing provisioned clients are
-> unaffected.
+### Renew the token before it expires
+
+When the token expires, everything the module does stops: new orders, suspensions and your
+customers' DNS pages. Domains keep working.
+
+1. Put the expiry date in your calendar, one week early. **Test Connection** and **Check
+   Setup** also show how many days are left, on a PanelDNS that reports it, and warn from 14
+   days before.
+2. Create a new token the same way.
+3. Paste it into the server's **Access Hash** (Step 3), save, and click **Test Connection**.
+4. Delete the old token in PanelDNS.
+
+Your customers' accounts and domains are not affected by a new token.
 
 ### Which feature needs which scope
 
 A missing scope makes PanelDNS answer `403 Scope '…' required.` for that feature only.
-Licence status, legal version, org summary and nameservers need no scope.
+Licence status, legal version, org summary, nameservers and the setup check need no scope.
 
 | Feature | Scopes |
 |---|---|
 | Create / Suspend / Unsuspend / Change Package | `sub_clients:write` |
 | Terminate (and the grace-period delete); PanelDNS deletes the zones itself (since 1.9.7) | `sub_clients:write` |
 | Create when the client's email already has a sub-client (duplicate-email check) | `sub_clients:read` |
-| "Login to PanelDNS" (admin + client SSO), welcome email | `sub_clients:write` |
+| "Login to PanelDNS as Client" (admin), "Open DNS control panel" (customer) | `sub_clients:write` |
 | Admin service tab, Resync Status, usage update (off by default), WHMCS Sync (ListAccounts), daily drift sync | `sub_clients:read` (+ `zones:read` for the zone names on the admin tab) |
-| Bulk Sync Sub-clients | `sub_clients:read` + `sub_clients:write` |
+| Bulk Sync | `sub_clients:read` + `sub_clients:write` |
 | Addon products (extra zones) | `sub_clients:read` + `sub_clients:write` |
 | Client profile (name) sync | `sub_clients:write` |
 | Client area: zone list, zone health, BIND export, DNSSEC status | `zones:read` |
 | Client area: add / delete zone, BIND import, DNSSEC on/off | `zones:write` |
 | Client area: record list | `records:read` |
 | Client area: add / edit / delete records | `records:write` |
-| Auto-create zone on domain registration / transfer | `zones:write` |
+| Auto-create zone on order, domain registration or transfer | `zones:write` (+ `records:write` for **Records for New Domains**) |
 | Auto-delete zone on domain deletion | `zones:read` + `zones:write` |
 
 > **Tokens created before PanelDNS 3.98.0** carry no organisation binding: PanelDNS
@@ -91,11 +103,13 @@ The final path should be:
         └── paneldnsreseller/
             ├── paneldnsreseller.php
             ├── hooks.php
-            ├── templates/client/*.tpl
+            ├── templates/client/       (*.tpl, dns.css, dns.js)
             └── lib/
                 ├── PanelDnsResellerService.php
                 ├── PanelDnsResellerHooks.php
                 ├── PanelDnsResellerMigration.php
+                ├── PanelDnsResellerModule.php
+                ├── PanelDnsResellerText.php
                 ├── EmbeddedDnsManager.php
                 ├── PanelDnsApi.php
                 ├── LicenceCheck.php
@@ -119,7 +133,7 @@ The "server" in WHMCS represents your connection to the PanelDNS API.
    | Field | What to enter |
    |---|---|
    | **Name** | Anything descriptive, e.g. `PanelDNS` |
-   | **Hostname** | The API domain — see note below |
+   | **Hostname** | Your PanelDNS address, best your own brand's — see below |
    | **Secure** | ☑ Tick this (uses HTTPS) |
    | **Username** | Leave blank |
    | **Password** | Leave blank |
@@ -127,37 +141,39 @@ The "server" in WHMCS represents your connection to the PanelDNS API.
    | **Module** | Select **PanelDNS (Reseller — Sub-client DNS Hosting)** (module `paneldnsreseller`) |
 
 4. Click **Save Changes**
-5. Click **Test Connection** — you should see a success message. If not, see [Troubleshooting](#troubleshooting).
+5. Click **Test Connection**. It fails, and says why, for anything the module cannot work
+   with: an unreadable or refused token, a token limited to selected domains, or one without
+   the two `sub_clients` scopes. If it connects but something else needs attention, it says
+   so: another missing scope, a token that expires soon, no default DNS server, or no welcome
+   email template. If your WHMCS version shows only the result and not the text, use the
+   **Check Setup** button on a service, or the Activity Log. See also
+   [Troubleshooting](#troubleshooting).
+
+### Set a default DNS server in PanelDNS
+
+New domains go on your organisation's **default DNS server**. Without one, a new domain is
+saved but does not work, and the customer reads that it is not live yet. Set the default in
+PanelDNS before you sell. To put the domains of one product on another server, enter that
+server's number in the product's **DNS Server ID** (Step 4).
 
 ### Choosing your hostname
 
-The hostname is the domain the module uses for API calls (`/api/v1/*`). It is
-**not** the portal your clients log in to — that is configured separately inside
-PanelDNS. You have two options:
+The hostname is the address the module uses for the API. **Your customers can see it too:**
+"Open DNS control panel" signs them in to PanelDNS, and their browser shows the address of
+that page.
 
-**Option A — Use the platform domain (simplest)**
+**Recommended: your own portal address**, e.g. `dns.yourbrand.com`.
 
-Enter the domain your PanelDNS provider gave you, e.g. `app.paneldns.com`.
-This always works and requires no additional setup.
+1. Set it up in **PanelDNS → Settings → Portal Domain** and wait until PanelDNS shows it as
+   verified and active. Before that, HTTPS does not work on it.
+2. Enter it as the hostname here.
 
-**Option B — Use your white-label portal domain (fully branded)**
+Customers then see only your brand. A recent PanelDNS uses your verified portal address for
+the sign-in link even when the hostname here is another one. An older PanelDNS uses the
+hostname you enter here.
 
-If you have set up a custom portal domain in PanelDNS (e.g. `dns.yourbrand.com`),
-you can use that domain here instead. The API runs on the same application and
-responds identically from any domain that resolves to the server.
-
-Requirements:
-- The domain must already be configured as your portal domain in **PanelDNS →
-  Settings → Portal Domain** before you enter it here. PanelDNS issues a TLS
-  certificate for custom domains at that point — if the domain is not yet
-  registered there, HTTPS will fail.
-- DNS for the domain must point at the PanelDNS server (A/CNAME record).
-
-With Option B, your WHMCS configuration contains no reference to the underlying
-platform provider — your clients and your own admin setup see only your brand.
-
-> **Note:** the hostname controls only where WHMCS sends API requests. It has
-> no effect on the URL your sub-clients see when they log in to the portal.
+**Otherwise** enter the address PanelDNS gave you, e.g. `app.paneldns.com`. Everything works,
+but a customer who opens the DNS control panel may see that address.
 
 ---
 
@@ -165,7 +181,9 @@ platform provider — your clients and your own admin setup see only your brand.
 
 1. Go to **Setup → Products/Services → Products/Services**
 2. Click **Create a New Product**
-3. Set the product type to **Hosting Account** and choose a product group
+3. Set the product type to **Other** and choose a product group. For the type *Hosting
+   Account*, WHMCS themes can show a server name, IP address and username on the customer's
+   service page, which mean nothing for DNS and may show the PanelDNS address.
 4. On the **Module Settings** tab:
    - **Module Name**: **PanelDNS (Reseller — Sub-client DNS Hosting)** (`paneldnsreseller`)
    - **Server Group**: select the server group containing your PanelDNS server
@@ -180,13 +198,31 @@ platform provider — your clients and your own admin setup see only your brand.
    |---|---|---|
    | Zone Limit | `5` | How many DNS zones this plan allows |
    | Max Records Per Zone | `100` | Record cap per zone |
-   | Send Welcome Email | `Yes` | Sends portal login link on provisioning |
+   | Send Welcome Email | `Yes` | Emails the customer a link to their service and their nameservers. Needs the template of Step 5. Leave WHMCS's own **Welcome Email** (Details tab) at *None*, or the customer gets two emails |
    | NS1–NS4 Hostname | *(leave blank)* | Only needed for white-label nameservers |
    | SOA Email | *(leave blank)* | Only needed if you want a custom SOA contact email |
    | Auto-Create Zone on Domain Order | `Yes` | Recommended — zones are created automatically when clients register domains, or a transfer completes |
    | Auto-Delete Zone on Domain Expiry | `No` | Leave off unless you are sure clients don't need the data |
    | Allow Zones for Domains Not in This Account | `No` | Off: clients can add zones only for domains Active on their own WHMCS account. Turn on only if they host domains registered elsewhere (see below) |
+   | Termination Grace Period (Days) | `0` | Days to keep a terminated customer's account and domains before they are deleted. 0 deletes at once |
    | Report Counts as Disk/Bandwidth Usage | `No` | Leave off unless you want zone and record counts in WHMCS's disk and bandwidth usage fields, which WHMCS labels MB. Skipped while Overages Billing is on for the product |
+   | DNS Server ID | *(leave blank)* | Since 1.10.0. Blank uses your organisation's default DNS server |
+   | Records for New Domains | *(your choice)* | Since 1.10.0. Records added to every new domain (see below) |
+
+   **Records for New Domains** (since 1.10.0). One record per line: name, type, value. `@` is
+   the domain itself, also as the value of a CNAME, MX, NS or SRV record. MX and SRV need a
+   priority first. For example, for customers whose website and email you host:
+
+   ```
+   @    A      203.0.113.10
+   www  CNAME  @
+   @    MX     10 mail.@
+   @    TXT    v=spf1 mx -all
+   ```
+
+   Types: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA; at most 20 lines. The records are added once,
+   when the domain is added. A record that cannot be added does not stop the rest; the
+   Activity Log says which one and why. Changing this setting does not change existing domains.
 
    **Allow Zones for Domains Not in This Account** (since 1.9.5). All your customers
    share your nameservers, which answer from the most specific zone they hold. A zone for
@@ -214,36 +250,52 @@ Zone Limit. To offer a "choose your plan size" dropdown at order time:
 
 The customer's selection takes precedence; if no Configurable Option is set, the
 product's Module Settings value is used. This is distinct from **addon products**
-(Step 9), which *add* extra zones to an existing limit after provisioning — use
+(Step 9), which *add* extra domains to an existing limit after provisioning — use
 Configurable Options for the base plan size, addons for upgrades.
 
 ---
 
 ## Step 5 — Create the welcome email template
 
-The module sends a welcome email when a client is provisioned, but only if the
-WHMCS email template exists. If the template is missing, provisioning succeeds
-silently and the client receives nothing — no error is shown.
+The module sends this email when an account is created. Without the template no email is sent;
+the order still goes through, and the Activity Log says that the email was not sent.
 
-1. Go to **WHMCS Admin → Setup → Email Templates → Create New Email Template**
+1. Go to **Setup → Email Templates → Create New Email Template**
 2. Set:
-   - **Email Type:** Product
-   - **Unique Name:** `PanelDNS Reseller Welcome` *(must match exactly)*
-   - **Subject:** `Your DNS Account is Ready — {$service_product_name}`
-3. In the email body, use these merge fields:
+   - **Email Type:** Product/Service
+   - **Unique Name:** `PanelDNS Reseller Welcome` *(exactly this; customers do not see it)*
+   - **Subject:** `Your DNS is ready`
+3. Switch the editor to its HTML source view and paste this text:
 
-   | Merge field | What it contains |
-   |---|---|
-   | `{$paneldns_login_url}` | One-time SSO link (valid 60 seconds) |
-   | `{$paneldns_portal_url}` | Long-lived portal URL (bookmark this) |
-   | `{$paneldns_nameservers}` | Nameservers to set at their registrar |
-   | `{$service_domain}` | The client's domain (standard WHMCS field) |
+   ```html
+   <p>Hello {$client_name},</p>
+   <p>Your DNS service is ready. Here you decide where your website and email point.</p>
+   <p><a href="{$dns_manage_url}">Manage your DNS</a><br>
+   Sign in with the account you already use with us.</p>
+   {if $dns_nameservers}
+   <p><strong>One step left:</strong> set these nameservers for your domain, at the company where you bought it.</p>
+   <pre>{$dns_nameservers}</pre>
+   <p>If you bought the domain from us, you find this under Domains, then Nameservers. A change can take up to a day to reach everyone. If your website or email already works, add its records first.</p>
+   {/if}
+   <p>Need help? Just reply to this email.</p>
+   <p>{$signature}</p>
+   ```
 
-4. Save the template
+4. Save the template, then click **Check Setup** on a service: it says so if the template is
+   still missing.
 
-> **Tip:** If you set **Send Welcome Email** to `No` on the product, no email is sent
-> and this template is not required. Admins can still trigger a send manually via the
-> **Resend Welcome Email** button on any service.
+| Merge field | What it contains |
+|---|---|
+| `{$dns_manage_url}` | The customer's service page in your WHMCS. It never expires; they sign in to WHMCS as usual |
+| `{$dns_nameservers}` | The nameservers for their domains, one per line |
+| `{$dns_portal_url}` | The address of the PanelDNS portal, where they can sign in with a password of their own |
+| `{$dns_soa_email}` | The SOA contact |
+
+**Templates made for 1.9.9 or earlier** keep working. `{$paneldns_login_url}` was a sign-in link
+that stopped working after 60 seconds; it is now the service page, so remove any "valid for 60
+seconds" from your text. `{$paneldns_portal_url}` and `{$paneldns_nameservers}` still exist.
+
+**Resend Welcome Email** on a service sends it again, and says why when it cannot.
 
 ---
 
@@ -260,12 +312,14 @@ Verify it worked:
 
 - In WHMCS Admin → **Clients → [your test client] → Services**, find the service
   and click **View Details**
-- The **Module Commands** tab should show a **PanelDNS Sub-client ID**
+- The service should show a **PanelDNS Sub-client ID**
+- Click **Check Setup** — it should report success, or say what to look at
 - In your PanelDNS dashboard → **Sub-clients**, the new account should appear
 - Click **Login to PanelDNS as Client** — you should land in PanelDNS authenticated as
   the sub-client
-- The test client's WHMCS client area should show a DNS management panel under the
-  product
+- The test client's service page should show **Manage DNS**. If the order had a domain that is
+  Active on the client's account, that domain is already there
+- Add a domain and check that it is not marked "Not live yet"
 
 ---
 
@@ -274,9 +328,13 @@ Verify it worked:
 If you already have WHMCS clients who should have PanelDNS accounts but were
 provisioned before this module was installed, use the bulk sync to catch them up.
 
-1. In WHMCS Admin, go to **Setup → Products/Services → Servers**
-2. Click **Edit** next to your PanelDNS server
-3. Scroll to **Server Functions** and click **Bulk Sync Sub-clients**
+1. Open **any service** that uses this PanelDNS server in WHMCS Admin
+2. Under **Module Commands**, click **Bulk Sync (all services on this server)**
+
+It covers every service on that server, not only the one you opened. You need the admin
+permission **Perform Server Operations** (Setup → Administrator Roles). WHMCS has no
+server-level button for a module like this one, so up to 1.9.9 the button described here never
+appeared.
 
 The sync will:
 - **Skip** services that already have a sub-client ID (already provisioned — safe to
@@ -287,10 +345,11 @@ The sync will:
   its real owner. These are listed under **Needs review** with the service and
   sub-client ids. To link one, first confirm the sub-client belongs to that client, then
   enter the sub-client ID in the service's **Dedicated IP** field and run **Create**.
-- **Create** sub-clients for services with no match in PanelDNS
+- **Create** sub-clients for services with no match in PanelDNS, with the limits of the
+  product, the options chosen at the order and the active zone-pack addons
 - **Stop early** if PanelDNS rate-limits the run — click the button again a minute later
 
-The result is shown immediately, e.g.:
+The result is shown immediately, and written to the Activity Log, e.g.:
 ```
 Created: 12 | Needs review (not linked): 1 | Skipped (already provisioned): 47 | Review: service #812: sub-client #77 has this client's email. These were NOT linked …
 ```
@@ -331,14 +390,16 @@ for provider-specific setup.
 You can sell zone-limit upgrades as WHMCS product addons:
 
 1. In WHMCS Admin, go to **Setup → Products/Services → Product Addons**
-2. Create a new addon named exactly **`PanelDNS +N Zones`**, where N is the number of
-   extra zones, e.g.:
-   - `PanelDNS +10 Zones`
-   - `PanelDNS +1 Zone`
+2. Create a new addon whose name ends in **`+N Zones`** or **`+N Domains`**, where N is the
+   number of extra domains. Customers see the name, so use your own brand:
+   - `Acme DNS +10 Domains`
+   - `+1 Domain`
+   - `PanelDNS +10 Zones` (the only form up to 1.9.9; it still works)
 
-   Letter case and spacing do not matter (`paneldns + 25 zones` works). Any other name,
-   such as `Extra 25 Zones` or `DNS Zone Pack (+5)`, is **not** a zone pack and changes
-   nothing.
+   Letter case and spacing do not matter. Any other name, such as `Extra 25 Zones` or `DNS
+   Zone Pack (+5)`, is **not** a zone pack and changes nothing. **Before you upgrade to
+   1.10.0**, check that no addon for something else ends that way: on a service of this
+   module it now adds domains.
 3. Link the addon to your PanelDNS product(s)
 
 The sub-client's zone limit is always the product's Zone Limit (or the customer's "Zone
@@ -354,9 +415,12 @@ pattern above when upgrading.
 
 ---
 
-## Step 10 — (Optional) Automatic zone creation on domain registration
+## Step 10 — (Optional) Automatic zone creation
 
-When a client registers a domain through WHMCS (via any registrar module), or a domain
+When a DNS service is ordered with a domain that is already **Active** on the client's account,
+that domain is added as soon as the service is created (since 1.10.0).
+
+When a client registers a domain later through WHMCS (via any registrar module), or a domain
 transfer to you completes, this module can automatically create a matching DNS zone in
 PanelDNS. The zone goes to the sub-client of that client's active service of this module.
 
@@ -389,14 +453,19 @@ status with the PanelDNS sub-client status. **WHMCS is the source of truth** (si
 
 | WHMCS | PanelDNS | What the sync does |
 |---|---|---|
-| Active | suspended | sets the service **Suspended** in WHMCS |
+| Active | suspended | sets the service **Suspended** in WHMCS and adds `[paneldns-drift:suspended-by-sync]` to its admin notes |
+| Suspended, with that marker | active again | writes "drift reported, not applied" to the Activity Log; nothing is changed. The suspension came from PanelDNS, so check the service and unsuspend it in WHMCS yourself |
 | Active or Suspended | cancelled | sets the service **Terminated** in WHMCS |
 | Suspended | active | **suspends the sub-client again** in PanelDNS; WHMCS is not changed |
 | Pending, Completed (or another status) | active, suspended or cancelled | writes "drift reported, not applied" to the Activity Log for you to review; nothing is changed |
 | any | not found (404) | writes an Activity Log line and adds `[paneldns-drift:not-found]` to the service's admin notes; the status is not changed |
 
-The sync never sets a service Active. A PanelDNS rate limit stops the run until the next
-night. A service whose **Dedicated IP** holds anything but the sub-client id (an IP
+The marker goes away when you suspend, unsuspend, change or terminate the service in WHMCS.
+
+One run checks up to 100 services. The next night continues after the last one checked, so
+every service gets its turn (since 1.10.0; before, a larger installation had the same services
+checked every night). The sync never sets a service Active. A PanelDNS rate limit stops the run,
+and the next night starts with the service it stopped at. A service whose **Dedicated IP** holds anything but the sub-client id (an IP
 address, say) is skipped. The policy is the same as the operator module's
 (paneldns-whmcs 1.1.4), except that a "not found" never terminates a service here.
 
@@ -416,6 +485,11 @@ cron — but WHMCS only loads the module's hooks after a product using the modul
 been saved once (Step 4).
 
 ## Suspension and payment
+
+**Suspending a service does not take its domains offline.** The customer can no longer change
+their DNS, in WHMCS or in PanelDNS, but their domains keep answering, so their website and email
+keep working. The same goes for the termination grace period. To stop a domain, suspend the zone
+in PanelDNS.
 
 The module adds no invoice hook. Suspending and unsuspending for non-payment is WHMCS's
 own automation (**Setup → Automation Settings**), which calls the module's Suspend and
@@ -485,6 +559,19 @@ screens and the client area only ever show a generic "could not connect" line.
    it; the rest of the notes is kept (earlier versions replaced the whole field). Zone
    imports are capped at 51,200 characters rather than 51,200 bytes.
 
+8. **1.10.0:**
+   - Click **Test Connection** once, and **Check Setup** on a service. They now say what needs
+     attention, such as a missing default DNS server or a token that expires soon.
+   - Replace the welcome email with the text of Step 5, and change the product type to
+     **Other** if it is *Hosting Account* (Step 4).
+   - Check the names of your product addons (Step 9): names ending in `+N Zones` or
+     `+N Domains` now all add domains.
+   - WHMCS's Server Sync compares the **Username** of a service, so the module stores the
+     sub-client ID there as well: on Create, and in the nightly run for existing services. It
+     **replaces** what Username holds on services of this module, where nothing else uses it. **Dedicated IP** stays the field the module reads.
+   - The customer's DNS pages are new. If you changed the module's templates, make your changes
+     again in the new ones.
+
 ### From 1.9.2 or earlier — the module was renamed
 
 Up to 1.9.2 the module folder was `paneldns-reseller` while its functions were named
@@ -527,7 +614,12 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 - Check the **Hostname** field — no `https://`, no trailing slash, no port unless
   PanelDNS runs on a non-standard port
 - Check the **Access Hash** — paste the token with no leading/trailing spaces
-- Check that the token scopes include `sub_clients:read`
+- **"API key unreadable"** — WHMCS could not decrypt the stored token. Paste the token into
+  Access Hash again and save
+- **"Authentication failed"** — the token is wrong, deleted or expired (90 days unless it is a
+  billing token, Step 1)
+- Check that the token has the `sub_clients:read` and `sub_clients:write` scopes and is not
+  limited to selected domains
 - Check WHMCS Module Log for the exact error response from PanelDNS
 - `REST API tokens is turned off on this platform.` — the PanelDNS operator has switched
   the API off for the whole instance; your token works again when they switch it back on
@@ -566,9 +658,21 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 
 - Click **Login to PanelDNS as Client** on the service in WHMCS Admin — if this works,
   SSO is functioning and the client is using the wrong credentials
-- The welcome email contains a one-time SSO link (valid 60 seconds). The client
-  should set a password via the portal's **Forgot Password** flow for permanent
-  access.
+- Customers need no PanelDNS password: they sign in to WHMCS and use **Manage DNS** or **Open
+  DNS control panel** on their service. For signing in at the portal itself, they set a
+  password there with **Forgot Password**.
+
+### A domain is "Not live yet"
+
+The domain is saved in PanelDNS but is on no DNS server; the Activity Log says so too. Set your
+organisation's default DNS server in PanelDNS (Step 3), or the product's **DNS Server ID**, then
+put the domain on a server in PanelDNS, or delete and add it again.
+
+### "Sent for approval" instead of a saved change
+
+Your organisation reviews DNS changes, and the API token was made by a member whose changes need
+approval. Create the token as the owner or an admin (Step 1). Waiting changes are under **Pending
+Changes** in PanelDNS.
 
 ### Zones not created on domain registration
 
@@ -588,15 +692,14 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 - The token needs `zones:write`, and WHMCS must have loaded the module's hooks (save
   the product's Module Settings once — Step 4)
 
-### Client sees "DNS management is not available …"
+### Client cannot open the DNS pages
 
-- **"… while this service is Suspended"** (or Pending, Terminated): the portal button and
-  the DNS manager work only for an **Active** service (since 1.9.6).
-- **"… to your user account for this service"** or **"Your user account does not have
-  permission to manage DNS for this service"**: the signed-in user is not the account
-  owner and lacks the **Perform Single Sign-On** permission on that account. The owner
-  grants it under **Account → User Management**, or you can under the client's **Users**
-  tab in the admin area.
+- **"This service is suspended, so you cannot change your DNS right now."** — the DNS pages and
+  the control panel button work only for an **Active** service (since 1.9.6).
+- **"Your user account does not have permission to manage DNS for this service."** — the
+  signed-in user is not the account owner and lacks the **Perform Single Sign-On** permission on
+  that account. The owner grants it under **Account → User Management**, or you can under the
+  client's **Users** tab in the admin area.
 
 ### Terminate returns "sub-client #N was not deleted: …"
 
@@ -611,17 +714,20 @@ go back to your org.
 The client sees one of the lines below. The full reason is in the **Activity Log**
 (`PanelDNS: refused zone …`).
 
-- **"You can only add zones for domains on your account."** The name is not a domain that
+- **"This domain isn't active on your account. Register or transfer it first."** The name is not a domain that
   is Active under the client's **Domains**, and the product's **Allow Zones for Domains Not
   in This Account** option is off. Either add the domain to the client's account, or tick
   the option if the product is meant for domains registered elsewhere.
-- **"The transfer of … has not completed yet."** The domain is on the account as Pending
+- **"The transfer of … has not finished yet."** The domain is on the account as Pending
   Transfer. Wait for the transfer to complete, then add the zone.
-- **"This zone name is unavailable."** The name equals, contains or sits inside a zone
+- **"This name is not available here."** The name equals, contains or sits inside a zone
   that belongs to another sub-client or to your org. Or PanelDNS refused it as already
   existing; the zone may also be the client's own, so check their zone list. The Activity
   Log entry names the zone it overlaps.
-- **"Could not check this zone name right now."** A zone-list or domain lookup failed, so the
+- **"You have used all N domains in your plan."** The sub-client's zone limit is reached. Upgrade the
+  service, or sell a zone pack (Step 9).
+- **"We cannot add another domain right now."** Your own PanelDNS plan is full.
+- **"We could not check this name right now."** A zone-list or domain lookup failed, so the
   module refused the name rather than guess. The Module Log has the failed call.
 
 ### Admin service tab shows "Not provisioned yet"
@@ -629,7 +735,7 @@ The client sees one of the lines below. The full reason is in the **Activity Log
 - The sub-client ID is stored in the service's `Dedicated IP` field. If it's blank
   the service was never successfully provisioned.
 - Try clicking **Resync Status** — if that also fails, re-run **Create** from the
-  Module Commands tab or use **Bulk Sync** from the server page (which creates a
+  Module Commands tab or use **Bulk Sync** (Step 7; it creates a
   sub-client, or lists an existing one with the same email for you to check).
 
 ---

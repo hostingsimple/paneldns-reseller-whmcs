@@ -36,7 +36,9 @@ complete without errors before you move to the next.
 1. Go to **Admin → Setup → Products/Services → Servers**
 2. Click **Edit** next to your PanelDNS server
 3. Click **Test Connection**
-4. ✅ Expected: green "Connection successful" banner
+4. ✅ Expected: success. If something needs attention (token expiry, no default DNS server, no
+   email template) it says so (v1.10.0)
+5. On a service, click **Check Setup** → ✅ the same result in the module command message
 
 ---
 
@@ -61,7 +63,7 @@ complete without errors before you move to the next.
 ## 4 — Welcome email
 
 1. Check the test client's email inbox (or check WHMCS **Admin → Email Log**)
-2. ✅ Expected: "PanelDNS Reseller Welcome" email with a portal login link
+2. ✅ Expected: "PanelDNS Reseller Welcome" email with a link to the service page (not a sign-in link that expires) and the nameservers
 
 If the email is missing: verify the template exists at
 **Setup → Email Templates → "PanelDNS Reseller Welcome"** (see INSTALL.md §5).
@@ -72,7 +74,8 @@ If the email is missing: verify the template exists at
 
 1. Open the service in WHMCS Admin → Clients → [test client] → Services
 2. Click the **PanelDNS** tab on the service detail page
-3. ✅ Expected: Sub-client ID, Status (Active), Zones used/limit, zone names panel
+3. ✅ Expected: Sub-client ID, Status (Active), domains used/limit, the record total without a
+   limit bar, zone names panel
 
 ---
 
@@ -88,15 +91,18 @@ If the email is missing: verify the template exists at
 1. Log in to WHMCS client area as the test client (or use the "Login as Client" button)
 2. Open the PanelDNS product page
 3. ✅ Expected:
-   - Nameserver card shows NS hostnames
-   - Usage cards show zones/records (0/limit at this point)
-   - "Manage DNS Zones" button links to embedded zone manager
+   - **Manage DNS** opens the DNS pages
+   - "0 of 5 domains used, 0 records in total (up to 100 per domain)."
+   - The nameservers are listed
+   - No server name, IP address or username, and "PanelDNS" nowhere on the page (v1.10.0)
+4. Look at the same page on a phone, and use it with the keyboard only
+5. Open **Domains → [an active domain]** → ✅ a **Manage DNS** link, in the page and in the menu
 
 ---
 
 ## 8 — Client area SSO
 
-1. On the same product page, click **Open full DNS Portal**
+1. On the same product page, click **Open DNS control panel**
 2. ✅ Expected: browser redirects to PanelDNS portal authenticated as the test client
 
 ## 8b — User permissions (v1.9.6)
@@ -105,8 +111,8 @@ If the email is missing: verify the template exists at
    **View Products & Services** but without **Perform Single Sign-On**, and accept the
    invitation
 2. Sign in as that user and open the DNS product
-3. ✅ Expected: the overview shows usage and nameservers but no **Manage DNS Zones** or
-   **Open full DNS Portal** button. Opening `…&customAction=zones` or
+3. ✅ Expected: the overview shows usage and nameservers but no **Manage DNS** or
+   **Open DNS control panel** button. Opening `…&customAction=zones` or
    `…&customAction=sso` directly shows "Your user account does not have permission to
    manage DNS for this service."
 4. Grant the user **Perform Single Sign-On** and reload
@@ -137,8 +143,8 @@ If the email is missing: verify the template exists at
 8. ✅ Expected: WHMCS unsuspends the service at once, the Module Log shows
    `UnsuspendAccount`, and the sub-client returns to "active"
 9. While the service is Suspended, open its product page in the client area
-10. ✅ Expected (v1.9.6): "DNS management is not available while this service is
-    Suspended."; no DNS buttons; `…&customAction=zones` shows the same notice
+10. ✅ Expected: "This service is suspended, so you cannot change your DNS right now." and a link
+    to the invoices; no DNS buttons; `…&customAction=zones` shows the same notice
 11. Suspend the service, then set the sub-client to **active** in the PanelDNS dashboard
     and run the WHMCS cron (`php -q crons/cron.php` with the daily jobs)
 12. ✅ Expected (v1.9.6): the service stays **Suspended** in WHMCS, the sub-client is
@@ -151,28 +157,31 @@ If the email is missing: verify the template exists at
 
 1. Give the test client a domain under **Domains** with status **Active** (e.g. add
    `test-paneldns.example` by hand in the admin area)
-2. In the client area, click **Manage DNS Zones → Add Zone** and enter that domain
-3. ✅ Expected: zone appears in the list; PanelDNS dashboard shows it too; the browser
-   address bar shows `…&customAction=zones` (not `modop=custom`)
+2. In the client area, click **Manage DNS**. ✅ The domain is listed under **Your other domains**;
+   click **Add**
+3. ✅ Expected: the domain's records page opens with the nameservers to set; the PanelDNS
+   dashboard shows the zone, on a DNS server; the domain is not marked "Not live yet"
+4. Refresh the page → ✅ nothing is sent again
+5. With **Records for New Domains** set on the product, ✅ those records are there
 
 ## 11b — Zone ownership (v1.9.5)
 
 With **Allow Zones for Domains Not in This Account** off (the default):
 
-1. **Add Zone** with a domain that is not on the test client's account
-2. ✅ Expected: "You can only add zones for domains on your account."; nothing is created in
+1. **Add a domain** with a name that is not on the test client's account
+2. ✅ Expected: "This domain isn't active on your account. Register or transfer it first."; nothing is created in
    PanelDNS; the Activity Log has `PanelDNS: refused zone … not an Active domain on the
    client's account`
 3. Set the test domain to **Pending Transfer** and try again → ✅ "The transfer of … has not
-   completed yet."; set it back to Active
+   finished yet."; set it back to Active
 
 Tick the option on the product, then, with a second test client whose service has a zone
 `other-customer.example` in PanelDNS:
 
-4. **Add Zone** `shop.other-customer.example` as the first client
-5. ✅ Expected: "This zone name is unavailable." and nothing else about the other zone; the
+4. **Add a domain** `shop.other-customer.example` as the first client
+5. ✅ Expected: "This name is not available here." and nothing else about the other zone; the
    Activity Log names the zone it overlaps
-6. **Add Zone** the first client's existing zone name again → ✅ the same generic line (not
+6. **Add a domain** with the first client's existing zone name again → ✅ the same generic line (not
    "Zone already exists.")
 7. Untick the option again
 
@@ -181,27 +190,30 @@ Tick the option on the product, then, with a second test client whose service ha
 ## 12 — Create a DNS record
 
 1. Click **Manage** next to the zone
-2. Add an A record: name `@`, content `1.2.3.4`, TTL 300
-3. ✅ Expected: record appears in the table and you stay on that zone's records page; no API error
-4. Edit the record's TTL to 600
-5. ✅ Expected: "Record updated."; still on the records page
+2. Add an A record: name empty, value `1.2.3.4`
+3. ✅ Expected: "Record added." and the record in the table, still on that domain's page
+4. Click **Edit**, change the value to `not-an-address` and save
+5. ✅ Expected: an error, with the form still on **Edit this record** and your text in it. Enter
+   `1.2.3.5` → ✅ "Record saved." and no second record
+6. ✅ Expected: records PanelDNS protects, such as the domain's own NS records, say why they are
+   locked and have no buttons
 
 ---
 
 ## 12b — Import a BIND zone file
 
-1. Click **Import (BIND)**, choose the test zone, paste
+1. On the domain's page click **Import**, paste
    `www 3600 IN A 192.0.2.10`
-2. ✅ Expected: "Zone file imported." and the records page lists the imported record
-3. Paste more than 51,200 characters of text and submit
-4. ✅ Expected: "Zone file too large (… characters). PanelDNS accepts up to 51,200 characters per import" —
-   and no `POST …/import` entry in the Module Log
+2. Tick the confirmation and click **Import records**
+3. ✅ Expected: "Import finished." and the records page lists the imported record
+4. Paste more than 51,200 characters of text and submit
+5. ✅ Expected: an error that names the limit, your text still there — and no `POST …/import` entry in the Module Log
 
 ---
 
 ## 13 — WHMCS Sync (ListAccounts)
 
-1. Go to **Admin → Setup → Servers → [your PanelDNS server] → List Accounts**
+1. Open WHMCS's Server Sync for your PanelDNS server
 2. ✅ Expected: the test sub-client appears in the results and matches the WHMCS service
 3. If the org has more than 50 sub-clients: ✅ the count equals the PanelDNS dashboard's
    sub-client count (not 50)
@@ -224,7 +236,7 @@ Tick the option on the product, then, with a second test client whose service ha
    different case (or, if WHMCS refuses, create a sub-client by hand in PanelDNS with an
    email the second client uses). Give it an **Active** PanelDNS service with an empty
    Dedicated IP.
-2. Click **Bulk Sync Sub-clients** on the server
+2. Click **Bulk Sync (all services on this server)** on any service of that server
 3. ✅ Expected: `Needs review (not linked): 1 … service #N: sub-client #M has this
    client's email` — and the service's Dedicated IP stays empty; **Login to PanelDNS** on
    it says "Service not provisioned yet."

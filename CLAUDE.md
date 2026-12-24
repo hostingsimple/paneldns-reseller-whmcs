@@ -40,6 +40,7 @@
 | `1.9.7` | 2026-11-30 | API parity with PanelDNS 3.152.0: Terminate is one `DELETE /sub-clients/{id}` (the server deletes the zones and keeps Panel Sync zones, TERM-ZONES-02); `effective` org nameservers, the zone's own on the records page (NS-EFFECTIVE-01, NS-ZONE-01); zone-delete `warning` shown (DELETE-WARN-01) |
 | `1.9.8` | 2026-11-30 | Import cap counted in characters, invalid UTF-8 refused (IMPORT-CHARS-01); service notes: only the `[paneldns-nameservers]` block is replaced (NS-NOTES-02) |
 | `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
+| `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent |
 
 ## Overview
 
@@ -147,8 +148,8 @@ refusal renders the overview with `paneldns_notice`:
 
 ### Addon zone packs (v1.9.6, ADDON-ZONES-01)
 
-Only a predefined addon whose whole name matches `ZONE_PACK_PATTERN` (`PanelDNS +N Zones`)
-grants zones; never add a fallback number. The zone limit is recomputed, never adjusted:
+Only a predefined addon whose whole name matches `ZONE_PACK_PATTERN` (anything, then `+N Zones`
+or `+N Domains`; only `PanelDNS +N Zones` before v1.10.0) grants zones; never add a fallback number. The zone limit is recomputed, never adjusted:
 `limits()` = product/Configurable Option limit + `addonZones()` (active zone packs from
 `tblhostingaddons`), 0 stays 0. The five addon state hooks re-apply it through
 `localAPI('ModuleChangePackage')`, with `$addonStateOverride` carrying the state the addon
@@ -203,6 +204,30 @@ deleted the Panel Sync zones the server keeps.
   `tblproducts.overagesenabled` ('0' is not off, WHMCS has billed it). Never write 0 for a
   reading that failed.
 
+### Customer pages and wording (v1.10.0)
+
+- CLIENT-TEXT-01: nothing a customer reads, or finds in the page source or a download, names
+  PanelDNS. Customer texts live in `PanelDnsResellerText` and the `MSG_*` constants; an API
+  message goes through `PanelDnsResellerText::forApiError()`, and one it does not know that
+  contains jargon becomes a neutral line, with the original in the module log.
+  `tests/CustomerTextTest.php` renders every template and fails otherwise.
+- Pages use the theme's own Bootstrap 3/4 classes plus `templates/client/dns.css` for what those
+  lack; no colours of its own except the delete button and the focus outline. No inline event
+  handlers: behaviour is in `dns.js`, and every page works without it.
+- REDIRECT-02: a successful POST ends in a redirect (`$redirect` is the test seam). A failed one
+  renders the form again with the typed values and stays in edit mode.
+- A new customer page needs an entry in `EMBEDDED_ACTIONS`, in `CustomerTextTest::pageProvider()`
+  and in `TemplateAttributeEscapingTest::hostilePageProvider()`.
+- ZONE-SERVER-01: `createZone()` never sends `provider_id: null` (PanelDNS reads that as "on no
+  server"). A 201 with `provider_id: null` keeps the zone, tells staff and shows "Not live yet".
+- 202 on a record write means approval is pending: never say it was saved (APPROVAL-01).
+- Product options are stored by position: 13 usage, 14 DNS Server ID, 15 records. Append only;
+  24 at most. `ZoneOwnershipTest` pins the positions.
+- SYNC-ID-01: the sub-client id is also written to `tblhosting.username` for Server Sync: on Create,
+  and by the drift sync when it differs. Read it from Dedicated IP only.
+- Bulk Sync is a service button because WHMCS has no server-level button for server modules. It
+  checks the admin's permission itself and fails closed.
+
 ### Shared files — keep in sync with paneldns-whmcs
 
 The following files exist in BOTH repos and must be kept in sync manually:
@@ -233,6 +258,11 @@ paneldns-whmcs PR #1) — reconcile these with paneldns-whmcs. **v1.9.6 ported p
 - `DriftSync.php`: 404 handling (DRIFT-404-01; there a 404 still terminates).
 - `PanelDnsApi.php`: SSRF resolve-once-and-pin (SSRF-PIN-01, `resolveHost()` seam).
 
+**v1.10.0, built in both repos at the same time, compare before the next copy:** `serverKey()`
+(KEY-READ-01) in `PanelDnsApi.php`; the run cursor (DRIFT-CURSOR-01) and the
+`[paneldns-drift:suspended-by-sync]` marker (DRIFT-MARK-01) in `DriftSync.php`; the service-page
+link and failure text (WELCOME-LINK-01) in `WelcomeMail.php`.
+
 The User-Agent version differs by design (UA-VERSION-01, v1.9.9): here `PanelDnsApi.php`
 requires the module's own `lib/PanelDnsResellerModule.php`; paneldns-whmcs reads
 `PanelDnsPlatformModule::VERSION` (its `shared/PlatformModule.php`). Do not copy either over
@@ -260,6 +290,7 @@ through that layout.
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerHooks.php` — hook logic
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerMigration.php` — module-name migration
 - `modules/servers/paneldnsreseller/lib/EmbeddedDnsManager.php` — client area zone/record UI
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerText.php` — customer texts, API message translation
 - `shared/PanelDnsApi.php` — HTTP client for /api/v1
 - `shared/LicenceCheck.php` — licence verification
 - `shared/DriftSync.php` — daily drift sync logic
@@ -293,6 +324,11 @@ API facts the module depends on (re-check when PanelDNS changes):
 - `POST /sub-clients` requires the email unique per org (422 `errors.email`) and a
   password of 12–255 characters if one is sent.
 - `GET /legal-version` returns `version` at the top level, not under `data`.
+- `GET /token` (newer servers; 404 otherwise, then skipped) describes the token: `scopes`,
+  `restricted`, `days_left`, `default_dns_server`. Ordinary tokens live 90 days; `billing` preset
+  tokens up to 365, with an IP allowlist.
+- `POST /zones` without `provider_id` uses the org's default server; an explicit null means none.
+- `POST /sub-clients/{id}/sso-token`: use `login_url` as given.
 - `SubClientApiResource` has no consent fields (`requires_consent`, `portal_sso_url`).
 - Errors: `{ok:false, error}`, Laravel `{message, errors}` (422), bare `{message}` (401,
   the API-off 403, the IP-allowlist 403); 429 carries `Retry-After`. Plan limits 60 / 300 /
@@ -305,5 +341,5 @@ Bump `PanelDnsResellerModule::VERSION` in `lib/PanelDnsResellerModule.php` (the 
 constant and the User-Agent read it, UA-VERSION-01), the default in `build.php`, CHANGELOG,
 README and this table together; `tests/UserAgentVersionTest.php` checks build.php and the
 CHANGELOG. Keep the User-Agent prefix `paneldns-whmcs/`: PanelDNS (3.178.2+) names the
-integration from it. There is no CI on pull
-requests — run `vendor/bin/phpunit` and `php build.php` locally.
+integration from it. `.github/workflows/ci.yml` runs the tests (PHP 8.2 to 8.5), `php -l` and a
+check of the ZIP on every pull request and push to `master`. Its actions are pinned by commit SHA.
