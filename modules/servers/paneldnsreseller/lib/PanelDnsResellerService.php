@@ -392,12 +392,9 @@ class PanelDnsResellerService
         // CONF-01: WHMCS Configurable Options (per-order) take precedence over
         // product-level config options so resellers can offer tiered plans at checkout.
         // Set up a Configurable Option named exactly "Zone Limit" on the product to
-        // let customers choose at order time. ORDER-ZERO-01 (v1.10.0): an ordered 0 ("no
-        // limit") counts too; up to 1.9.9 it was ignored and the product's limit was set.
-        $ordered = static fn (string $name, $product): int
-            => (int) (is_numeric($orderOptions[$name] ?? null) ? $orderOptions[$name] : $product);
-        $zoneLimit  = $ordered('Zone Limit', $productZones);
-        $maxRecords = $ordered('Max Records Per Zone', $productRecords);
+        // let customers choose at order time.
+        $zoneLimit  = self::orderedLimit($orderOptions['Zone Limit'] ?? null, (int) $productZones);
+        $maxRecords = self::orderedLimit($orderOptions['Max Records Per Zone'] ?? null, (int) $productRecords);
 
         // ADDON-ZONES-01 (v1.9.6): plus every active "… +N Zones" addon on this
         // service, so CreateAccount, a package upgrade and an addon change all set the same
@@ -413,6 +410,26 @@ class PanelDnsResellerService
             'zone_limit'  => max(0, min(10000, $zoneLimit)),
             'max_records' => max(0, min(100000, $maxRecords)),
         ];
+    }
+
+    /**
+     * ORDER-ZERO-01 (v1.10.0): the limit an order asks for; 0 = no limit of its own.
+     *
+     * Only the word "unlimited" as the option's value removes the limit. Everything else
+     * that is not a positive number (0, where a Quantity option starts, blank, negative,
+     * other text) gives the product's own limit. Up to 1.9.9 a negative number or text
+     * became 0, which PanelDNS reads as no limit. "25 Zones" stays 25, as before.
+     *
+     * $value comes from `configoptions`, whose values the reseller defines; a custom field,
+     * which a customer can type in, is never read. A value may be written "value|label",
+     * and the part before the | is the value:
+     * https://docs.whmcs.com/8-13/products/configuration-options/configurable-options/
+     */
+    private static function orderedLimit($value, int $product): int
+    {
+        $value = is_scalar($value) ? strtolower(trim(explode('|', (string) $value, 2)[0])) : '';
+        if ($value === 'unlimited') return 0;
+        return (int) $value > 0 ? (int) $value : $product;
     }
 
     /**

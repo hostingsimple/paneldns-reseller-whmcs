@@ -157,8 +157,8 @@ are available:
 To let customers choose their zone limit at checkout, create a WHMCS Configurable
 Option on the product named exactly `Zone Limit` with the desired values (e.g.
 5 / 10 / 25). The module checks for this option first and falls back to the
-product-level Zone Limit only if it is not set. A chosen `0` means no limit of its own (v1.10.0),
-so give a Quantity option a minimum of 1.
+product-level Zone Limit only if it is not set, or is not a positive number. To offer
+"no limit", use the value `unlimited` (v1.10.0); a chosen `0` never removes the limit.
 
 ---
 

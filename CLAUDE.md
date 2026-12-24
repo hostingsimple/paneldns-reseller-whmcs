@@ -250,8 +250,9 @@ deleted the Panel Sync zones the server keeps.
   two or more nameservers from PanelDNS, and owner or `managedomains`. Anything unknown is a
   refusal. The plan is made again on submit.
 - RESYNC-01: Resync Status is `DriftSync::runOne()`, so it follows `decide()` like the cron.
-- ORDER-ZERO-01: a Configurable Option of `0` is a choice (no limit of its own); only a missing or
-  blank one falls back to the product.
+- ORDER-ZERO-01: an ordered limit fails towards the product's own. Only the option value `unlimited`
+  removes it (`orderedLimit()`); 0, blank, negative and other text never do, because a Quantity
+  option starts at 0. Read `configoptions` only, never `customfields`.
 
 ### Shared files — keep in sync with paneldns-whmcs
 

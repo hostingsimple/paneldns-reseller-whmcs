@@ -5,7 +5,7 @@ use WHMCS\Database\Capsule;
 
 /**
  * What staff see (v1.10.0): the server's sign-in button (ADMIN-SSO-01), Resync Status
- * (RESYNC-01), an ordered "no limit" (ORDER-ZERO-01), warnings of a new domain
+ * (RESYNC-01), ordered limits (ORDER-ZERO-01), warnings of a new domain
  * (CREATE-WARN-01) and the service tab (ADMIN-TAB-01).
  *
  * @covers \PanelDnsResellerService
@@ -113,21 +113,39 @@ final class StaffToolsTest extends TestCase
     // ── ORDER-ZERO-01 ────────────────────────────────────────────────────────
 
     /** @dataProvider orderedProvider */
-    public function test_an_ordered_zero_means_no_limit(array $options, int $zones, int $records): void
+    public function test_only_the_word_unlimited_removes_an_ordered_limit(array $options, int $zones, int $records, array $product = ['5', '100'], array $addons = []): void
     {
+        Capsule::$handler = fn (FakeQuery $q, string $op) => $op === 'get' && $q->baseTable() === 'tblhostingaddons' ? $addons : null;
         $this->api->on('PATCH', '/api/v1/sub-clients/42', FakeApi::json(200, ['ok' => true, 'data' => ['id' => 42]]));
-        PanelDnsResellerService::run('changePackage', self::params(['configoption1' => '5', 'configoption2' => '100', 'configoptions' => $options]));
+        PanelDnsResellerService::run('changePackage', self::params(['configoption1' => $product[0], 'configoption2' => $product[1], 'configoptions' => $options, 'customfields' => ['Zone Limit' => 'unlimited', 'Max Records Per Zone' => 'unlimited']]));
         $body = $this->api->callsTo('PATCH', '/api/v1/sub-clients/42')[0]['body'];
         $this->assertSame([$zones, $records], [$body['zone_limit'], $body['max_records']]);
     }
 
     public static function orderedProvider(): array
     {
+        $both = static fn ($v): array => ['Zone Limit' => $v, 'Max Records Per Zone' => $v];
+        $pack = [(object) ['id' => 9, 'name' => 'Acme DNS +10 Zones', 'status' => 'Active']];
         return [
-            'nothing ordered'  => [[], 5, 100],
-            'a number'         => [['Zone Limit' => '20'], 20, 100],
-            'zero'             => [['Zone Limit' => '0', 'Max Records Per Zone' => 0], 0, 0],
-            'not a number'     => [['Zone Limit' => '', 'Max Records Per Zone' => 'Lots'], 5, 100],
+            'nothing ordered'          => [[], 5, 100],
+            'a number'                 => [$both('20'), 20, 20],
+            'a number with a word'     => [$both('25 Zones'), 25, 25],
+            'zero'                     => [$both('0'), 5, 100],
+            'zero from a quantity'     => [$both(0), 5, 100],
+            'less than one'            => [$both('0.5'), 5, 100],
+            'negative'                 => [$both('-5'), 5, 100],
+            'blank'                    => [$both(''), 5, 100],
+            'other text'               => [$both('Lots'), 5, 100],
+            'text that contains it'    => [$both('not unlimited'), 5, 100],
+            'not a value at all'       => [$both(['unlimited']), 5, 100],
+            'unlimited'                => [$both('unlimited'), 0, 0],
+            'unlimited, case, spaces'  => [$both(' Unlimited '), 0, 0],
+            'unlimited with a label'   => [$both('unlimited|As many as you like'), 0, 0],
+            'only a label says it'     => [$both('10|Unlimited'), 10, 10],
+            'product without a limit'  => [$both('0'), 0, 0, ['0', '0']],
+            'zero and an addon'        => [$both('0'), 15, 100, ['5', '100'], $pack],
+            'negative and an addon'    => [$both('-5'), 15, 100, ['5', '100'], $pack],
+            'unlimited and an addon'   => [$both('unlimited'), 0, 0, ['5', '100'], $pack],
         ];
     }
 

@@ -14,9 +14,6 @@ PanelDNS versions; what needs a newer one is marked.
 > **`+N Zones`** or **`+N Domains`**, whatever comes before it, now adds N domains to the DNS
 > service it is on. Up to 1.9.9 only `PanelDNS +N Zones` did. If you have an addon for something
 > else with such a name, rename it first.
->
-> If you sell a **Zone Limit** or **Max Records Per Zone** option at the order, look at its values
-> too: a customer who orders **0** now gets no limit of their own (ORDER-ZERO-01 below).
 
 After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Test Connection** once.
 
@@ -88,8 +85,10 @@ After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Te
 
 ### Fixed
 
-- **An ordered limit of 0 was ignored (ORDER-ZERO-01).** 0 means "no limit of its own", as it does on
-  the product. The customer got the product's limit instead.
+- **An ordered limit that is not a number could remove the limit (ORDER-ZERO-01).** For the
+  Configurable Options `Zone Limit` and `Max Records Per Zone`, 0, a blank, a negative number or
+  other text now gives the limit of the product. To sell "no limit", use the value `unlimited`;
+  a zone-pack addon does not change it. Numbers work as before.
 - **A priority could not be removed (PRIORITY-CLEAR-01).** A record changed from MX or SRV to another
   type kept it.
 - **Resync Status only emptied a cache (RESYNC-01).** It now compares this service with PanelDNS, by the
@@ -141,7 +140,7 @@ After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Te
 
 ### Tests
 
-736 tests, 2,545 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+751 tests, 2,560 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
 `ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `RecordFormTest`,
 `DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest` and `UsageUpdateTest`. The page tests render the real templates, and one feeds every template hostile
 values. Tests of the old pages, texts, email and server button now expect the new ones.

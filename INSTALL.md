@@ -260,9 +260,13 @@ Zone Limit. To offer a "choose your plan size" dropdown at order time:
 The customer's selection takes precedence; if no Configurable Option is set, the
 product's Module Settings value is used.
 
-**0 means no limit of its own** (since 1.10.0): the customer can use as much as your PanelDNS plan
-allows. So offer 0 only if you mean that. An option of the type **Quantity** starts at 0; give it
-a minimum of 1.
+**To sell "no limit"** (since 1.10.0), add the value `unlimited` to a dropdown or radio option, or
+`unlimited|No limit` to show your own words. The customer can then use as much as your PanelDNS plan
+allows, and zone-pack addons change nothing.
+
+Only that word removes the limit. 0, a blank, a negative number or other text gives the limit of
+the product. An option of the type **Quantity** starts at 0, so a customer who leaves it there gets
+the product's limit.
 
 This is distinct from **addon products**
 (Step 9), which *add* extra domains to an existing limit after provisioning — use
@@ -613,8 +617,9 @@ screens and the client area only ever show a generic "could not connect" line.
    - **Before you upgrade, check the names of your product addons (Step 9). Every addon whose
      name ends in `+N Zones` or `+N Domains` now adds N domains.** Up to 1.9.9 only `PanelDNS +N
      Zones` did.
-   - If customers choose **Zone Limit** or **Max Records Per Zone** at the order, check for the
-     value 0: it now means no limit (Step 4). A service gets it at its next package or addon change.
+   - If customers choose **Zone Limit** or **Max Records Per Zone** at the order and one of the
+     choices is text such as `No limit`, change its value to `unlimited` (Step 4). Other text now
+     gives the product's limit, from the next package or addon change of the service.
    - The sign-in button of the server now opens your own PanelDNS. To see a customer's control
      panel, use **Open DNS control panel** on the service.
    - WHMCS's Server Sync compares the **Username** of a service, so the module stores the
