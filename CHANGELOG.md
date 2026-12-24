@@ -10,9 +10,15 @@ Everything a reseller needs to sell with this module and a customer needs to use
 customer pages are rebuilt, and the setup path says what is missing. It works with older
 PanelDNS versions; what needs a newer one is marked.
 
-**Before you upgrade:** check your product addons. Every addon whose name ends in `+N Zones` or
-`+N Domains` now adds domains to the service it is on. After it, replace the welcome email
-(INSTALL.md, Step 5) and click **Test Connection** once.
+> **Before you upgrade, check the names of your product addons.** Every addon whose name ends in
+> **`+N Zones`** or **`+N Domains`**, whatever comes before it, now adds N domains to the DNS
+> service it is on. Up to 1.9.9 only `PanelDNS +N Zones` did. If you have an addon for something
+> else with such a name, rename it first.
+>
+> If you sell a **Zone Limit** or **Max Records Per Zone** option at the order, look at its values
+> too: a customer who orders **0** now gets no limit of their own (ORDER-ZERO-01 below).
+
+After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Test Connection** once.
 
 ### Added
 
@@ -24,6 +30,25 @@ PanelDNS versions; what needs a newer one is marked.
 - **The customer's own domains (OWN-DOMAINS-01, ORDER-DOMAIN-01).** Customers see the other active
   domains on their account with an **Add** button. The domain of a new order is added at once
   when it is Active on the client's account and **Auto-Create Zone** is on.
+- **Copy the records a domain has now (SCAN-01).** The customer presses a button, the module asks
+  DNS for the common names and types of that domain, and shows what it found with tick boxes.
+  Nothing is added before the customer confirms, and the page says that DNS cannot list every
+  record. A lookup stops after about 8 seconds and 50 records, and stays inside the domain.
+- **Change the nameservers with one button (NS-CHANGE-01).** For a domain that is Active on the
+  customer's own WHMCS account and live on a DNS server: the page shows the old and new
+  nameservers and asks for a confirmation, then WHMCS changes them at the registrar. Users who
+  are not the account owner need the permission to manage domains. For any other domain the page
+  says what to enter where. **Check now** says whether the domain points here yet.
+- **Google Workspace and Microsoft 365 (EMAIL-SETUP-01).** The customer sees every change before it is
+  made. An SPF record that exists is extended; there is never a second one. Microsoft's mail
+  server name is different for every customer, so the page asks for it.
+- **A form for each record type (RECORD-FORM-01).** SRV, CAA, TLSA and SSHFP have a field for each
+  part, with one line as the other choice. New: ALIAS records, where PanelDNS allows them, and
+  wrong values are explained before they are sent. It works without JavaScript.
+- **Notes on records (RECORD-NOTE-01).** This is the comment of the record in PanelDNS, which your
+  team, the customer and the PanelDNS portal share. Notes you keep on a domain are not shown.
+- **Search and pages (SEARCH-01)** for long lists of domains and records, by name, value, note or
+  type. It works without JavaScript.
 - **"Manage DNS" where customers look (MANAGE-DNS-01).** On each domain's page, in its menu, and in
   the service's quick actions (WHMCS 8.5+).
 - **Product option "Records for New Domains" (`configoption15`, DEFAULT-RECORDS-01).** Records added
@@ -54,8 +79,26 @@ PanelDNS versions; what needs a newer one is marked.
 - INSTALL.md: tokens expire and how to renew them, product type *Other*, what customers see of the
   server hostname, and that a suspension does not take domains offline.
 
+- **The sign-in button of the server opens your own PanelDNS (ADMIN-SSO-01).** WHMCS offers it for a
+  server, where there is no customer to sign in as, so **Login to PanelDNS as Client** always
+  failed. It is now **Open PanelDNS**. To see a customer's control panel, use **Open DNS control
+  panel** on the service.
+- **The service tab for staff (ADMIN-TAB-01)** says what to do when the token lacks a scope or the
+  service has no account yet. Dates are readable and the status colours have enough contrast.
+
 ### Fixed
 
+- **An ordered limit of 0 was ignored (ORDER-ZERO-01).** 0 means "no limit of its own", as it does on
+  the product. The customer got the product's limit instead.
+- **A priority could not be removed (PRIORITY-CLEAR-01).** A record changed from MX or SRV to another
+  type kept it.
+- **Resync Status only emptied a cache (RESYNC-01).** It now compares this service with PanelDNS, by the
+  rules of the daily check, and says what it found.
+- **Warnings that came with a new domain were dropped (CREATE-WARN-01).** They are in the Activity Log,
+  and the customer is asked to check the list.
+- **The licence message named a WHMCS page this module does not have (LICENCE-TEXT-01).**
+- **Quotes in a value could be saved as `&quot;` (INPUT-ENC-01)** if WHMCS passes form fields on with
+  HTML codes in them.
 - **A new domain could be saved on no DNS server without anyone knowing (ZONE-SERVER-01).** The domain
   is kept, the Activity Log says so, and the customer reads that it is not live yet.
 - **Test Connection failed for a token stored as plain text (KEY-READ-01).** WHMCS decrypts the Access
@@ -98,10 +141,10 @@ PanelDNS versions; what needs a newer one is marked.
 
 ### Tests
 
-605 tests, 1,810 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
-`ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `CustomerTextTest` and
-`UsageUpdateTest`. The page tests render the real templates, and one feeds every template hostile
-values. Tests of the old pages, texts and email now expect the new ones.
+736 tests, 2,545 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+`ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `RecordFormTest`,
+`DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest` and `UsageUpdateTest`. The page tests render the real templates, and one feeds every template hostile
+values. Tests of the old pages, texts, email and server button now expect the new ones.
 
 ---
 

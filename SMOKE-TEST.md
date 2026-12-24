@@ -79,10 +79,14 @@ If the email is missing: verify the template exists at
 
 ---
 
-## 6 — Login to PanelDNS as client (AdminSingleSignOn)
+## 6 — Sign-in buttons for staff
 
-1. On the same service detail page, click **Login to PanelDNS as Client**
-2. ✅ Expected: browser redirects to PanelDNS and logs in as the test client
+1. In the list of servers, click **Open PanelDNS** (AdminSingleSignOn)
+2. ✅ Expected: your own PanelDNS dashboard, on the page with your domains (sign in if asked)
+3. On the service detail page, click **Open DNS control panel** (ServiceSingleSignOn)
+4. ✅ Expected: PanelDNS opens signed in as the test client
+5. Click **Resync Status** → ✅ success. Suspend the sub-client in PanelDNS, click it again → ✅ the
+   service is Suspended in WHMCS too. Unsuspend the service afterwards
 
 ---
 
@@ -200,6 +204,32 @@ Tick the option on the product, then, with a second test client whose service ha
 
 ---
 
+7. Add an SRV record → ✅ separate fields for weight, port and server. Switch JavaScript off, choose
+   CAA and press **Show the fields for this type** → ✅ the CAA fields, and nothing is saved
+8. Change an MX record to type A → ✅ no priority on it in PanelDNS
+9. Add a TXT record with quotes and `&` in it → ✅ the same text in PanelDNS, no `&quot;` or `&amp;`
+
+---
+
+## 12a — Move a domain here (v1.10.0)
+
+Use a real domain that is Active on the test client's account, has a registrar module in WHMCS,
+and may be offline for a day.
+
+1. On its page, click **Copy the records your domain has now**, then **Find my records**
+2. ✅ Expected: its records within about ten seconds, with tick boxes; nothing is added yet
+3. Untick one and click **Add the ticked records** → ✅ only the others are added
+4. **Set up email for Google Workspace or Microsoft 365** → choose Google. ✅ A list of changes, one
+   SPF record that keeps the senders it had, and a tick box if an old mail server would go
+5. **Change or check the nameservers** → ✅ the present nameservers and yours, side by side. Tick
+   the box and change them → ✅ they are changed at the registrar, and the Activity Log has a line
+   with both lists
+6. **Check now** → ✅ "Not yet" or "Yes, your domain points here"
+7. As a user who has **Perform Single Sign-On** but may not manage domains, open the same page →
+   ✅ no button to change them. Give the user the domain permission → ✅ the button appears
+
+---
+
 ## 12b — Import a BIND zone file
 
 1. On the domain's page click **Import**, paste
@@ -238,8 +268,8 @@ Tick the option on the product, then, with a second test client whose service ha
    Dedicated IP.
 2. Click **Bulk Sync (all services on this server)** on any service of that server
 3. ✅ Expected: `Needs review (not linked): 1 … service #N: sub-client #M has this
-   client's email` — and the service's Dedicated IP stays empty; **Login to PanelDNS** on
-   it says "Service not provisioned yet."
+   client's email` — and the service's Dedicated IP stays empty; **Resync Status** on
+   it says "Not set up in PanelDNS yet."
 4. Run **Create** on that service
 5. ✅ Expected: it fails with a message naming sub-client #M; Dedicated IP stays empty
 6. Delete the second test client and service

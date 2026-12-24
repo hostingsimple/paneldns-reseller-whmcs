@@ -59,7 +59,7 @@ Licence status, legal version, org summary, nameservers and the setup check need
 | Create / Suspend / Unsuspend / Change Package | `sub_clients:write` |
 | Terminate (and the grace-period delete); PanelDNS deletes the zones itself (since 1.9.7) | `sub_clients:write` |
 | Create when the client's email already has a sub-client (duplicate-email check) | `sub_clients:read` |
-| "Login to PanelDNS as Client" (admin), "Open DNS control panel" (customer) | `sub_clients:write` |
+| "Open DNS control panel" (customer, and staff on the service) | `sub_clients:write` |
 | Admin service tab, Resync Status, usage update (off by default), WHMCS Sync (ListAccounts), daily drift sync | `sub_clients:read` (+ `zones:read` for the zone names on the admin tab) |
 | Bulk Sync | `sub_clients:read` + `sub_clients:write` |
 | Addon products (extra zones) | `sub_clients:read` + `sub_clients:write` |
@@ -67,7 +67,8 @@ Licence status, legal version, org summary, nameservers and the setup check need
 | Client area: zone list, zone health, BIND export, DNSSEC status | `zones:read` |
 | Client area: add / delete zone, BIND import, DNSSEC on/off | `zones:write` |
 | Client area: record list | `records:read` |
-| Client area: add / edit / delete records | `records:write` |
+| Client area: add / edit / delete records, copy a domain's records, email setup | `records:read` + `records:write` |
+| Client area: change the nameservers of a domain | `zones:read` + `records:read`; the change itself is made by WHMCS |
 | Auto-create zone on order, domain registration or transfer | `zones:write` (+ `records:write` for **Records for New Domains**) |
 | Auto-delete zone on domain deletion | `zones:read` + `zones:write` |
 
@@ -110,6 +111,10 @@ The final path should be:
                 ├── PanelDnsResellerMigration.php
                 ├── PanelDnsResellerModule.php
                 ├── PanelDnsResellerText.php
+                ├── PanelDnsResellerRecord.php
+                ├── PanelDnsResellerLookup.php
+                ├── PanelDnsResellerEmailSetup.php
+                ├── PanelDnsResellerSetupPages.php
                 ├── EmbeddedDnsManager.php
                 ├── PanelDnsApi.php
                 ├── LicenceCheck.php
@@ -253,7 +258,13 @@ Zone Limit. To offer a "choose your plan size" dropdown at order time:
 4. Link the option group to your product on its **Configurable Options** tab
 
 The customer's selection takes precedence; if no Configurable Option is set, the
-product's Module Settings value is used. This is distinct from **addon products**
+product's Module Settings value is used.
+
+**0 means no limit of its own** (since 1.10.0): the customer can use as much as your PanelDNS plan
+allows. So offer 0 only if you mean that. An option of the type **Quantity** starts at 0; give it
+a minimum of 1.
+
+This is distinct from **addon products**
 (Step 9), which *add* extra domains to an existing limit after provisioning — use
 Configurable Options for the base plan size, addons for upgrades.
 
@@ -319,8 +330,9 @@ Verify it worked:
 - The service should show a **PanelDNS Sub-client ID**
 - Click **Check Setup** — it should report success, or say what to look at
 - In your PanelDNS dashboard → **Sub-clients**, the new account should appear
-- Click **Login to PanelDNS as Client** — you should land in PanelDNS authenticated as
-  the sub-client
+- Click **Open DNS control panel** on the service — you should land in PanelDNS signed in as
+  the customer
+- In the list of servers, the sign-in button **Open PanelDNS** opens your own dashboard
 - The test client's service page should show **Manage DNS**. If the order had a domain that is
   Active on the client's account, that domain is already there
 - Add a domain and check that it is not marked "Not live yet"
@@ -391,6 +403,9 @@ nameservers*, for the setup and the glue records at your registrar.
 
 ## Step 9 — (Optional) Addon products for extra zones
 
+> **Since 1.10.0 every addon whose name ends in `+N Zones` or `+N Domains` adds domains**, whatever
+> comes before it. **Before you upgrade**, rename any addon for something else that ends that way.
+
 You can sell zone-limit upgrades as WHMCS product addons:
 
 1. In WHMCS Admin, go to **Setup → Products/Services → Product Addons**
@@ -401,9 +416,7 @@ You can sell zone-limit upgrades as WHMCS product addons:
    - `PanelDNS +10 Zones` (the only form up to 1.9.9; it still works)
 
    Letter case and spacing do not matter. Any other name, such as `Extra 25 Zones` or `DNS
-   Zone Pack (+5)`, is **not** a zone pack and changes nothing. **Before you upgrade to
-   1.10.0**, check that no addon for something else ends that way: on a service of this
-   module it now adds domains.
+   Zone Pack (+5)`, is **not** a zone pack and changes nothing.
 3. Link the addon to your PanelDNS product(s)
 
 The sub-client's zone limit is always the product's Zone Limit (or the customer's "Zone
@@ -446,6 +459,35 @@ skip it and write an Activity Log entry.
 To also auto-delete zones when domains expire, set **Auto-Delete Zone on Domain
 Expiry** to `Yes` on the product. This is off by default because zone data may
 still be useful to clients even after a domain expires.
+
+---
+
+## What customers can do themselves
+
+Since 1.10.0 the DNS pages guide a customer who brings a domain that is already in use. You do not
+have to set anything up.
+
+1. **Copy the records.** The module asks DNS for about 40 common names of the domain and shows what
+   it finds. The customer ticks what to add. DNS cannot list every record, and the page says so:
+   records with unusual names are missing. Your WHMCS server does the lookup with its own DNS
+   resolver, so the PHP function `dns_get_record` must be allowed there.
+2. **Set up email** for Google Workspace or Microsoft 365, with a preview.
+3. **Change the nameservers.** For a domain that is Active under **Domains** on the customer's own
+   account, one button changes them through the registrar module of the domain. **Allow Zones for
+   Domains Not in This Account** does not extend this to other names. The page shows by hand what
+   to enter when the domain was bought elsewhere, when it is not live on a DNS server yet, or when
+   WHMCS cannot read its current nameservers.
+
+**Who may change nameservers.** The account owner, and users of the account who may manage domains
+(WHMCS calls this permission `managedomains`) as well as **Perform Single Sign-On**. If WHMCS cannot
+say what a user may do, the answer is no. Every change is in the Activity Log with the old and new
+nameservers.
+
+**DNSSEC.** A domain that is still signed at the old DNS company stops working when its nameservers
+change. The module cannot see that, so the page explains it and asks the customer to confirm.
+
+**Notes on records** are the comments of the record in PanelDNS. Customers can read and change
+them here and in the PanelDNS portal, so do not write anything there that is only for your team.
 
 ---
 
@@ -568,8 +610,13 @@ screens and the client area only ever show a generic "could not connect" line.
      attention, such as a missing default DNS server or a token that expires soon.
    - Replace the welcome email with the text of Step 5, and change the product type to
      **Other** if it is *Hosting Account* (Step 4).
-   - Check the names of your product addons (Step 9): names ending in `+N Zones` or
-     `+N Domains` now all add domains.
+   - **Before you upgrade, check the names of your product addons (Step 9). Every addon whose
+     name ends in `+N Zones` or `+N Domains` now adds N domains.** Up to 1.9.9 only `PanelDNS +N
+     Zones` did.
+   - If customers choose **Zone Limit** or **Max Records Per Zone** at the order, check for the
+     value 0: it now means no limit (Step 4). A service gets it at its next package or addon change.
+   - The sign-in button of the server now opens your own PanelDNS. To see a customer's control
+     panel, use **Open DNS control panel** on the service.
    - WHMCS's Server Sync compares the **Username** of a service, so the module stores the
      sub-client ID there as well: on Create, and in the nightly run for existing services. It
      **replaces** what Username holds on services of this module, where nothing else uses it. **Dedicated IP** stays the field the module reads.
@@ -660,7 +707,7 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 
 ### Client can't log in to the portal
 
-- Click **Login to PanelDNS as Client** on the service in WHMCS Admin — if this works,
+- Click **Open DNS control panel** on the service in WHMCS Admin — if this works,
   SSO is functioning and the client is using the wrong credentials
 - Customers need no PanelDNS password: they sign in to WHMCS and use **Manage DNS** or **Open
   DNS control panel** on their service. For signing in at the portal itself, they set a
@@ -705,6 +752,18 @@ Changes** in PanelDNS.
   that account. The owner grants it under **Account → User Management**, or you can under the
   client's **Users** tab in the admin area.
 
+### Client can't change the nameservers of a domain
+
+The page says why. The most common reasons:
+
+- **"This domain was not bought here …"** — the domain is not Active under the client's **Domains**.
+- **"Your user account may not change domains …"** — see
+  [What customers can do themselves](#what-customers-can-do-themselves).
+- **"We could not read the current nameservers …"** — the registrar module of the domain did not
+  answer WHMCS, or cannot report nameservers. The Module Log has the call.
+- **"The nameservers were not changed …"** — the registrar refused. Its answer is in the Activity Log.
+  A locked domain is a common reason.
+
 ### Terminate returns "sub-client #N was not deleted: …"
 
 PanelDNS (3.106.1+) deletes a sub-client's zones when the sub-client is deleted. If one of
@@ -734,12 +793,11 @@ The client sees one of the lines below. The full reason is in the **Activity Log
 - **"We could not check this name right now."** A zone-list or domain lookup failed, so the
   module refused the name rather than guess. The Module Log has the failed call.
 
-### Admin service tab shows "Not provisioned yet"
+### Admin service tab shows "Not set up in PanelDNS yet"
 
 - The sub-client ID is stored in the service's `Dedicated IP` field. If it's blank
   the service was never successfully provisioned.
-- Try clicking **Resync Status** — if that also fails, re-run **Create** from the
-  Module Commands tab or use **Bulk Sync** (Step 7; it creates a
+- Run **Create** from the Module Commands tab, or use **Bulk Sync** (Step 7; it creates a
   sub-client, or lists an existing one with the same email for you to check).
 
 ---

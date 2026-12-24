@@ -30,6 +30,11 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   PanelDNS, and the pages use the classes of your own WHMCS theme, on phones too
 - **Add a domain with one click** (v1.10.0) — customers see their other active domains with an
   Add button, and find **Manage DNS** on each domain's page and in the service's quick actions
+- **Help with moving a domain** (v1.10.0) — copy the records it has now, set up Google Workspace or
+  Microsoft 365 email with a preview, change its nameservers with one button when it is Active on
+  the customer's account, and see whether it points here yet
+- **A form for each record type** (v1.10.0) — separate fields for SRV, CAA, TLSA and SSHFP, ALIAS
+  records, notes, and search in long lists; all of it works without JavaScript
 - **Records for new domains** (v1.10.0) — a list per product, for example your web and mail
   server, that is added to every new domain
 - **Setup check** (v1.10.0) — Test Connection and the Check Setup button say what is missing: token
@@ -152,7 +157,8 @@ are available:
 To let customers choose their zone limit at checkout, create a WHMCS Configurable
 Option on the product named exactly `Zone Limit` with the desired values (e.g.
 5 / 10 / 25). The module checks for this option first and falls back to the
-product-level Zone Limit only if it is not set.
+product-level Zone Limit only if it is not set. A chosen `0` means no limit of its own (v1.10.0),
+so give a Quantity option a minimum of 1.
 
 ---
 
@@ -162,16 +168,17 @@ product-level Zone Limit only if it is not set.
 
 | Button / link | What it does |
 |---|---|
-| **Login to PanelDNS as Client** **(link)** | Mints a 60-second SSO token and redirects the admin's browser to the sub-client's authenticated portal session |
+| **Open DNS control panel** **(link)** | Mints a 60-second SSO token and opens the customer's PanelDNS portal, signed in as the customer |
 | Check Setup | Tests the connection for this service and says what needs attention: token scopes and expiry, default DNS server, email template |
 | Resend Welcome Email | Sends the welcome email again, and says why when it cannot |
-| Resync Status | Pulls the latest sub-client summary from PanelDNS and refreshes the admin tab |
+| Resync Status | Compares this service with PanelDNS now, by the rules of the daily check, and refreshes the admin tab (v1.10.0; before, it only refreshed the tab) |
 | Bulk Sync (all services on this server) | Creates PanelDNS sub-clients for all unprovisioned Active/Suspended services on this server in one run; services whose client email already has a sub-client are listed for review, never linked. Needs the admin permission **Perform Server Operations** |
 
 **Server-level** (visible on the WHMCS Server configuration page):
 
 | Button | What it does |
 |---|---|
+| **Open PanelDNS** **(link)** | Opens your own PanelDNS dashboard; you sign in there as usual (v1.10.0) |
 | Test Connection | The same check as Check Setup, for the server |
 | List Accounts / Sync | Built-in WHMCS tool — compares all sub-clients returned by the module against WHMCS services to surface orphaned or unprovisioned accounts |
 
@@ -191,6 +198,10 @@ modules/servers/paneldnsreseller/      ← what the release ZIP installs
     ├── PanelDnsResellerModule.php     the module version
     ├── PanelDnsResellerText.php       texts and wording for customers
     ├── EmbeddedDnsManager.php         in-WHMCS zone + record manager
+    ├── PanelDnsResellerSetupPages.php copy records, email setup, nameservers
+    ├── PanelDnsResellerRecord.php     a record from a form: fields, checks
+    ├── PanelDnsResellerLookup.php     DNS lookups of the customer's own domain
+    ├── PanelDnsResellerEmailSetup.php Google Workspace and Microsoft 365 records
     └── PanelDnsApi.php, LicenceCheck.php, DriftSync.php, WelcomeMail.php
                                        ← copied from shared/ by build.php (not committed)
 shared/                                source of the four copied files
@@ -231,6 +242,10 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   place as org-level zones; the Activity Log says so.
 - **Zone delete warnings (v1.9.7).** When PanelDNS deletes a zone but its DNS server refused,
   the client sees PanelDNS's warning instead of "Zone deleted.".
+- **Nameserver changes (v1.10.0).** Only for a domain that is Active on the client's own WHMCS account
+  and live on a DNS server, only to the nameservers PanelDNS gives for it, and only by the account
+  owner or a user who may manage domains. Copied records come from the module's own lookup, never
+  from the form.
 - **Forms (v1.10.0).** After a change the browser is redirected, so a refresh does not send it
   again. Deleting a domain asks for its name, and importing records asks for a confirmation.
 - **The WHMCS service password is never sent (v1.10.0).** PanelDNS accounts are created without a

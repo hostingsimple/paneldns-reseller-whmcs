@@ -40,7 +40,7 @@
 | `1.9.7` | 2026-11-30 | API parity with PanelDNS 3.152.0: Terminate is one `DELETE /sub-clients/{id}` (the server deletes the zones and keeps Panel Sync zones, TERM-ZONES-02); `effective` org nameservers, the zone's own on the records page (NS-EFFECTIVE-01, NS-ZONE-01); zone-delete `warning` shown (DELETE-WARN-01) |
 | `1.9.8` | 2026-11-30 | Import cap counted in characters, invalid UTF-8 refused (IMPORT-CHARS-01); service notes: only the `[paneldns-nameservers]` block is replaced (NS-NOTES-02) |
 | `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
-| `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent |
+| `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS |
 
 ## Overview
 
@@ -68,6 +68,9 @@ Client-area pages are selected by `?customAction=` (not `modop=custom&a=`, which
 real module function per page).
 
 WHMCS contract details that were wrong before 1.9.3 — keep them right:
+- `AdminSingleSignOn` is the button of a **server** and gets server fields only, never a service
+  (ADMIN-SSO-01): it opens the reseller's own PanelDNS. `ServiceSingleSignOn` signs in to the
+  customer's portal, for the customer and for staff.
 - `ServiceSingleSignOn` / `AdminSingleSignOn` return `['success' => true, 'redirectTo' => $url]`
   (not `redirectUrl`), or `['success' => false, 'errorMsg' => …]`.
 - `localAPI('SendEmail', …)` takes `customvars` as a plain **array** (WHMCS also accepts
@@ -228,6 +231,28 @@ deleted the Panel Sync zones the server keeps.
 - Bulk Sync is a service button because WHMCS has no server-level button for server modules. It
   checks the admin's permission itself and fails closed.
 
+### Records, copying, email and nameservers (v1.10.0)
+
+- RECORD-FORM-01: every record from a customer goes through `PanelDnsResellerRecord` (fields, checks,
+  one value line), from the form, a copy or the email setup alike. INPUT-ENC-01: WHMCS does not
+  document whether it HTML-encodes `$_POST`. Forms with free text send the probe field `enc`;
+  read those texts with `EmbeddedDnsManager::typed()`.
+- RECORD-NOTE-01: a record's `comment` is documented by PanelDNS as shared with the sub-client. A
+  zone's `notes` belong to the reseller: never show them.
+- SCAN-01: `PanelDnsResellerLookup` asks the system resolver only, for the fixed names of the
+  zone, with limits on time, lookups and rows. The found list stays in the session and the form
+  sends row ids; never read a record from that form.
+- EMAIL-SETUP-01: values and their sources are in `PanelDnsResellerEmailSetup`. One SPF record at
+  most: extend it, or refuse when there are several. The form carries a hash of the preview;
+  recompute the plan on submit and refuse when it differs.
+- NS-CHANGE-01: `DomainUpdateNameservers` runs only when `nameserverPlan()` says so: exactly one
+  Active `tbldomains` row of this client (`configoption12` does not count), zone live on a server,
+  two or more nameservers from PanelDNS, and owner or `managedomains`. Anything unknown is a
+  refusal. The plan is made again on submit.
+- RESYNC-01: Resync Status is `DriftSync::runOne()`, so it follows `decide()` like the cron.
+- ORDER-ZERO-01: a Configurable Option of `0` is a choice (no limit of its own); only a missing or
+  blank one falls back to the product.
+
 ### Shared files — keep in sync with paneldns-whmcs
 
 The following files exist in BOTH repos and must be kept in sync manually:
@@ -259,7 +284,8 @@ paneldns-whmcs PR #1) — reconcile these with paneldns-whmcs. **v1.9.6 ported p
 - `PanelDnsApi.php`: SSRF resolve-once-and-pin (SSRF-PIN-01, `resolveHost()` seam).
 
 **v1.10.0, built in both repos at the same time, compare before the next copy:** `serverKey()`
-(KEY-READ-01) in `PanelDnsApi.php`; the run cursor (DRIFT-CURSOR-01) and the
+(KEY-READ-01) in `PanelDnsApi.php`; `runOne()` (RESYNC-01) and the licence text (LICENCE-TEXT-01),
+only here; the run cursor (DRIFT-CURSOR-01) and the
 `[paneldns-drift:suspended-by-sync]` marker (DRIFT-MARK-01) in `DriftSync.php`; the service-page
 link and failure text (WELCOME-LINK-01) in `WelcomeMail.php`.
 
@@ -290,6 +316,10 @@ through that layout.
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerHooks.php` — hook logic
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerMigration.php` — module-name migration
 - `modules/servers/paneldnsreseller/lib/EmbeddedDnsManager.php` — client area zone/record UI
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerSetupPages.php` — copy records, email, nameservers
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerRecord.php` — a record: fields, checks
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerLookup.php` — DNS lookups
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerEmailSetup.php` — Google and Microsoft records
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerText.php` — customer texts, API message translation
 - `shared/PanelDnsApi.php` — HTTP client for /api/v1
 - `shared/LicenceCheck.php` — licence verification
