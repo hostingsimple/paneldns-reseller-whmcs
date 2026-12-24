@@ -39,6 +39,7 @@
 | `1.9.6` | 2026-11-18 | Security (rescan Medium/Low) + paneldns-whmcs 1.1.4 shared-code port (strict ids, drift policy, log redaction): drift sync treats WHMCS as source of truth, never terminates on 404; only `PanelDNS +N Zones` addons, limit recomputed; client-area DNS needs an Active service and the `productsso` permission; Terminate deletes the zones first; delete-confirm attribute escaping; generic 0/5xx client errors; SSRF resolve-once-and-pin; deterministic service for domain hooks |
 | `1.9.7` | 2026-11-30 | API parity with PanelDNS 3.152.0: Terminate is one `DELETE /sub-clients/{id}` (the server deletes the zones and keeps Panel Sync zones, TERM-ZONES-02); `effective` org nameservers, the zone's own on the records page (NS-EFFECTIVE-01, NS-ZONE-01); zone-delete `warning` shown (DELETE-WARN-01) |
 | `1.9.8` | 2026-11-30 | Import cap counted in characters, invalid UTF-8 refused (IMPORT-CHARS-01); service notes: only the `[paneldns-nameservers]` block is replaced (NS-NOTES-02) |
+| `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
 
 ## Overview
 
@@ -224,6 +225,11 @@ paneldns-whmcs PR #1) — reconcile these with paneldns-whmcs. **v1.9.6 ported p
 - `DriftSync.php`: 404 handling (DRIFT-404-01; there a 404 still terminates).
 - `PanelDnsApi.php`: SSRF resolve-once-and-pin (SSRF-PIN-01, `resolveHost()` seam).
 
+The User-Agent version differs by design (UA-VERSION-01, v1.9.9): here `PanelDnsApi.php`
+requires the module's own `lib/PanelDnsResellerModule.php`; paneldns-whmcs reads
+`PanelDnsPlatformModule::VERSION` (its `shared/PlatformModule.php`). Do not copy either over
+the other.
+
 Every module path reads Dedicated IP through `parseId()`; never `(int)`.
 
 build.php copies `shared/*.php` into `modules/servers/paneldnsreseller/lib/` (gitignored)
@@ -287,6 +293,9 @@ API facts the module depends on (re-check when PanelDNS changes):
 ## Release Process
 
 GitHub Actions builds `paneldns-reseller-whmcs-X.X.X.zip` on tag push (tests first).
-Bump `PANELDNS_RESELLER_MODULE_VERSION` in `paneldnsreseller.php`, the default in
-`build.php`, CHANGELOG, README and this table together. There is no CI on pull
+Bump `PanelDnsResellerModule::VERSION` in `lib/PanelDnsResellerModule.php` (the module
+constant and the User-Agent read it, UA-VERSION-01), the default in `build.php`, CHANGELOG,
+README and this table together; `tests/UserAgentVersionTest.php` checks build.php and the
+CHANGELOG. Keep the User-Agent prefix `paneldns-whmcs/`: PanelDNS (3.178.2+) names the
+integration from it. There is no CI on pull
 requests — run `vendor/bin/phpunit` and `php build.php` locally.
