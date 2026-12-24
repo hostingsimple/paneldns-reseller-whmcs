@@ -76,6 +76,18 @@ If the email is missing: verify the template exists at
 2. Click the **PanelDNS** tab on the service detail page
 3. ✅ Expected: Sub-client ID, Status (Active), domains used/limit, the record total without a
    limit bar, zone names panel
+4. Click **Show domains and records** → ✅ the same service page, now with the domains; click one →
+   ✅ its records, no form or button to change them, and **Open in PanelDNS** opens the domain in
+   your dashboard
+
+---
+
+## 5b — Usage Billing (v1.10.0, WHMCS 7.9+)
+
+1. Open the test product, **Module Settings** → ✅ **DNS Domains** and **DNS Records** are listed as metrics
+2. Switch both on without a price, and click **Refresh Now** under **Metric Statistics** on the test service
+3. ✅ Expected: the numbers of the admin service tab, and no charge
+4. Give two test services the same **Domain** and refresh → ✅ neither shows the numbers of the other
 
 ---
 
@@ -230,6 +242,20 @@ and may be offline for a day.
 
 ---
 
+## 12a-2 — History, redirects and languages (v1.10.0)
+
+Needs a PanelDNS that offers them; with an older one ✅ the links are not there and no page fails.
+
+1. Change a record, then open **Change history** → ✅ the change at the top, "By: you", old and new value
+2. Click **Undo** → ✅ the record is back; the change says it has been undone
+3. Change a record in the PanelDNS dashboard → ✅ "By: our team"
+4. Open **Web redirects**, add one from `old` to a page of yours → ✅ it is listed, and works within an hour
+5. **Open in DNS control panel** → ✅ the portal opens at this domain
+6. Set the test client's language to Spanish and open the DNS pages → ✅ Spanish; the admin service tab
+   stays English
+
+---
+
 ## 12b — Import a BIND zone file
 
 1. On the domain's page click **Import**, paste
@@ -253,10 +279,13 @@ and may be offline for a day.
 ## 13b — Second DNS order by the same client
 
 1. Order the PanelDNS product a second time as the same test client and accept it
-2. ✅ Expected: Create fails with "This client already has a PanelDNS account
+2. ✅ Expected (v1.10.0, PanelDNS with second services): Create succeeds, Dedicated IP holds a new
+   sub-client ID, and the first service keeps its own. The welcome email has no portal address.
+   **Open DNS control panel** on each service opens its own domains
+3. ✅ Expected with an older PanelDNS: Create fails with "This client already has a PanelDNS account
    (sub-client #N) on service #M … Upgrade service #M instead" — not "HTTP 422" — and the
    new service's Dedicated IP stays empty
-3. Cancel/delete the second test service
+4. Terminate the second test service → ✅ the first one and its domains are still there
 
 ---
 

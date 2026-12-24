@@ -68,6 +68,11 @@ Licence status, legal version, org summary, nameservers and the setup check need
 | Client area: add / delete zone, BIND import, DNSSEC on/off | `zones:write` |
 | Client area: record list | `records:read` |
 | Client area: add / edit / delete records, copy a domain's records, email setup | `records:read` + `records:write` |
+| Client area: change history, certificate dates and DNS lookups of a domain | `records:read`, `zones:read` |
+| Client area: undo a change | `records:write` |
+| Client area: web redirects | `zones:read` + `zones:write` |
+| A second service for the same client | `sub_clients:read` + `sub_clients:write` |
+| Staff view of domains and records; usage metrics for Usage Billing | `zones:read` + `records:read`; `sub_clients:read` |
 | Client area: change the nameservers of a domain | `zones:read` + `records:read`; the change itself is made by WHMCS |
 | Auto-create zone on order, domain registration or transfer | `zones:write` (+ `records:write` for **Records for New Domains**) |
 | Auto-delete zone on domain deletion | `zones:read` + `zones:write` |
@@ -84,7 +89,7 @@ PanelDNS limits API calls per organisation by plan — **Starter 60, Pro 300, Ag
 *failed* authentications per minute per IP. When a limit is hit the module shows
 "PanelDNS rate limit reached (retry in N seconds)" and makes no further calls to that
 server until the `Retry-After` time has passed. A client-area page costs 0–2 calls with
-the module's caches warm; the Sync tool (ListAccounts) costs one call per 50 sub-clients.
+the module's caches warm, and a few more the first time a domain is opened; the Sync tool (ListAccounts) costs one call per 50 sub-clients.
 
 ---
 
@@ -105,16 +110,21 @@ The final path should be:
             ├── paneldnsreseller.php
             ├── hooks.php
             ├── templates/client/       (*.tpl, dns.css, dns.js)
+            ├── lang/                   (english.php and six more)
             └── lib/
                 ├── PanelDnsResellerService.php
                 ├── PanelDnsResellerHooks.php
                 ├── PanelDnsResellerMigration.php
                 ├── PanelDnsResellerModule.php
+                ├── PanelDnsResellerLang.php
                 ├── PanelDnsResellerText.php
                 ├── PanelDnsResellerRecord.php
                 ├── PanelDnsResellerLookup.php
                 ├── PanelDnsResellerEmailSetup.php
                 ├── PanelDnsResellerSetupPages.php
+                ├── PanelDnsResellerZonePages.php
+                ├── PanelDnsResellerStaffView.php
+                ├── PanelDnsResellerMetrics.php
                 ├── EmbeddedDnsManager.php
                 ├── PanelDnsApi.php
                 ├── LicenceCheck.php
@@ -307,7 +317,7 @@ the order still goes through, and the Activity Log says that the email was not s
 |---|---|
 | `{$dns_manage_url}` | The customer's service page in your WHMCS. It never expires; they sign in to WHMCS as usual |
 | `{$dns_nameservers}` | The nameservers for their domains, one per line |
-| `{$dns_portal_url}` | The address of the PanelDNS portal, where they can sign in with a password of their own |
+| `{$dns_portal_url}` | The address of the PanelDNS portal, where they can sign in with a password of their own. Empty for a second service of the same client, which has no password |
 | `{$dns_soa_email}` | The SOA contact |
 
 **Templates made for 1.9.9 or earlier** keep working. `{$paneldns_login_url}` was a sign-in link
@@ -495,6 +505,60 @@ them here and in the PanelDNS portal, so do not write anything there that is onl
 
 ---
 
+### More about one domain
+
+These need a PanelDNS that offers them, and some need a plan that includes them. Where that is
+not so, the customer does not see them.
+
+- **Change history** lists what changed in the last 90 days, by the customer ("you"), your team or
+  automatically. **Undo** puts a record back as it was, as long as it has not changed since. When
+  your organisation reviews changes, an undo waits for approval too.
+- **Web redirects** send visitors of a name on to another address. Saving one replaces the A,
+  AAAA and CNAME records of that name, and the page says so. If your organisation reviews changes,
+  customers cannot change redirects here. When something about a redirect needs attention, the
+  Activity Log says what.
+- **Certificate and lookups.** The records page shows until when the website's certificate is valid,
+  and how many DNS lookups the domain had in the last 24 hours.
+- **Open in DNS control panel** opens the portal at that domain.
+
+### Languages
+
+Customers read the pages in the language of their WHMCS account. The texts are in
+`modules/servers/paneldnsreseller/lang/`, in files named like WHMCS's own: `english.php`,
+`spanish.php`, `french.php`, `german.php`, `portuguese-pt.php` (also used for `portuguese-br`),
+`chinese-cn.php` (Simplified) and `chinese.php` (Traditional). Any other language, and any text
+missing in a file, shows English.
+
+All files but `english.php` are **machine translated**. Have someone who speaks the language read
+them if many of your customers use it. You may change a text or add a language; keep every
+`:word`, which the module fills in. An update replaces these files, so keep a copy of your
+changes. Pages and messages for staff are in English, and the welcome email is in the language
+you write it in.
+
+---
+
+## Usage Billing (optional)
+
+WHMCS can count the domains and DNS records of each service and charge for them. The module only
+reports the numbers. **Nothing is charged until you set a price.**
+
+1. Open the product, tab **Module Settings**. The metrics **DNS Domains** and **DNS Records** are
+   listed there
+2. Switch on the ones you want and set their prices. WHMCS's page on
+   [Usage Billing](https://docs.whmcs.com/9-1/products/configuration-options/usage-billing/) says
+   how, and when they are invoiced. A metric without a price is only counted
+3. Try it with a test client first. On the service, **Metric Statistics** shows the numbers and
+   **Refresh Now** reads them again; compare them with PanelDNS
+
+The WHMCS cron reads the numbers twice a day. At most 150 services per server are read in one run, 50 a minute;
+the next runs do the rest. A number that could not be read is left out, never reported as 0.
+WHMCS finds a service by its domain or username. If two services of this module on the same server have the
+same **Domain**, they are known only by their **Username**, which this module sets to the sub-client ID.
+
+This is not the option **Report Counts as Disk/Bandwidth Usage**, which fills older WHMCS fields.
+
+---
+
 ## Daily drift sync
 
 The module registers a WHMCS cron hook that runs nightly. It compares the WHMCS service
@@ -625,6 +689,10 @@ screens and the client area only ever show a generic "could not connect" line.
    - WHMCS's Server Sync compares the **Username** of a service, so the module stores the
      sub-client ID there as well: on Create, and in the nightly run for existing services. It
      **replaces** what Username holds on services of this module, where nothing else uses it. **Dedicated IP** stays the field the module reads.
+   - A client's second DNS service now gets its own account instead of an error, on a PanelDNS that
+     offers it. If you do not want that, set the product to one per client in WHMCS.
+   - Customers whose WHMCS account is in Spanish, French, German, Portuguese or Chinese now see
+     the DNS pages in that language, machine translated.
    - The customer's DNS pages are new. If you changed the module's templates, make your changes
      again in the new ones.
 
@@ -690,9 +758,13 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
 - **"Zone limit exceeded"** — your reseller org has hit its own zone ceiling. Upgrade
   your PanelDNS plan or reduce the Zone Limit on your WHMCS product.
 - **"This client already has a PanelDNS account (sub-client #N) on service #M"** —
-  PanelDNS allows one sub-client per email address in an organisation, so a second
-  DNS service for the same client cannot get its own account. Upgrade service #M
-  instead, or cancel the new order.
+  PanelDNS allows one sub-client per email address in an organisation. Since 1.10.0 a second
+  service of the same client gets its own account (see below), so you see this only when your
+  PanelDNS does not offer that yet, or when the two services are on different WHMCS servers.
+  Upgrade service #M instead, or cancel the new order.
+- **"PanelDNS gave no clear answer …"** or **"could not be asked whether this second DNS service has an
+  account already"** — run **Create** again. It looks for an account that the last attempt may
+  have made, and uses it.
 - **"PanelDNS already has a sub-client with this email … no WHMCS service is linked
   to it"** — a sub-client with the client's email exists (e.g. created by hand in
   PanelDNS). It is not linked automatically, because WHMCS does not verify client
@@ -709,6 +781,18 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
   fields on the order form.
 - **"PanelDNS rate limit reached (retry in N seconds)"** — see
   [Rate limits](#rate-limits); run Create again after the wait.
+
+### A second DNS service for the same client
+
+Since 1.10.0, when a client who has a live DNS service orders another one on the same WHMCS
+server, the new service gets an account of its own: its own domains, limits and records. In
+PanelDNS its name ends in the number of the service, for example `(service #812)`; keep that when
+you rename it before Create has finished. It has no password, so customers cannot sign in to it at the portal:
+**Manage DNS** and **Open DNS control panel** on the service open it. Its welcome email leaves
+`{$dns_portal_url}` empty. The service tab shows **Second service**.
+
+It counts as one more sub-client of your PanelDNS plan. Bulk Sync does not make second services: it
+lists them for review, and you run **Create** on each.
 
 ### Client can't log in to the portal
 

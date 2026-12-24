@@ -44,6 +44,26 @@ After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Te
   wrong values are explained before they are sent. It works without JavaScript.
 - **Notes on records (RECORD-NOTE-01).** This is the comment of the record in PanelDNS, which your
   team, the customer and the PanelDNS portal share. Notes you keep on a domain are not shown.
+- **Change history with undo (HISTORY-01).** For each domain: what changed in the last 90 days, when,
+  and whether it was the customer, your team or automatic. Undo puts a record back unless it has
+  changed since; the page says why when it cannot. Changes customers make here are marked as
+  theirs. Needs a PanelDNS that has `GET /api/v1/zones/{id}/changes`; an older one hides it.
+- **Web redirects of a domain (REDIRECTS-01),** where the PanelDNS plan includes them: add, change, switch
+  off and delete.
+- **Certificate end date and DNS lookups (ZONE-INFO-01)** on the records page, where PanelDNS and the
+  plan give them.
+- **"Open in DNS control panel" on a domain (ZONE-LINK-01)** opens the portal at that domain.
+- **A second DNS service for the same client (SECOND-SERVICE-01).** It gets its own account, domains and
+  limits, and opens only from WHMCS. The WHMCS client ID decides, never the email. After an
+  unclear answer, Create looks for the account before it makes another. An older PanelDNS gives
+  the "upgrade the existing service" message as before.
+- **Seven languages (LANG-01, LANG-02).** All customer texts are in `lang/`: English, Spanish, French,
+  German, Portuguese, Simplified and Traditional Chinese, chosen by the language of the
+  customer's WHMCS account. All but English are machine translated.
+- **Counts for WHMCS Usage Billing (METRICS-01):** DNS domains and DNS records per service. A count that
+  could not be read is not reported. Nothing is charged until you set a price.
+- **Domains and records for staff (STAFF-VIEW-01).** A link on the service page in the admin area
+  shows them, to read only, with links to PanelDNS.
 - **Search and pages (SEARCH-01)** for long lists of domains and records, by name, value, note or
   type. It works without JavaScript.
 - **"Manage DNS" where customers look (MANAGE-DNS-01).** On each domain's page, in its menu, and in
@@ -140,10 +160,11 @@ After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Te
 
 ### Tests
 
-751 tests, 2,560 assertions (435 before). New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+913 tests, 46,463 assertions (435 tests before); most of the assertions compare the languages. New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
 `ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `RecordFormTest`,
-`DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest` and `UsageUpdateTest`. The page tests render the real templates, and one feeds every template hostile
-values. Tests of the old pages, texts, email and server button now expect the new ones.
+`DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest`, `UsageUpdateTest`, `ZonePagesTest`,
+`SecondServiceTest`, `StaffViewTest`, `MetricsTest` and `LanguageTest`. The page tests render the real
+templates, and one feeds every template hostile values. Tests of the old pages, texts, email and server button now expect the new ones.
 
 ---
 

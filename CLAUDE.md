@@ -40,7 +40,7 @@
 | `1.9.7` | 2026-11-30 | API parity with PanelDNS 3.152.0: Terminate is one `DELETE /sub-clients/{id}` (the server deletes the zones and keeps Panel Sync zones, TERM-ZONES-02); `effective` org nameservers, the zone's own on the records page (NS-EFFECTIVE-01, NS-ZONE-01); zone-delete `warning` shown (DELETE-WARN-01) |
 | `1.9.8` | 2026-11-30 | Import cap counted in characters, invalid UTF-8 refused (IMPORT-CHARS-01); service notes: only the `[paneldns-nameservers]` block is replaced (NS-NOTES-02) |
 | `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
-| `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS |
+| `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS; change history with undo, web redirects, certificate dates, second service per client, language files, usage metrics, staff view |
 
 ## Overview
 
@@ -91,6 +91,13 @@ custom field) matches. A duplicate-email 422 fails CreateAccount with a message;
 lists email matches under "Needs review" and links nothing. Linking an existing sub-client
 is a per-service admin step: enter the id in Dedicated IP and run Create. Email lookups
 (`findSubClientByEmail()`) may only feed messages and review lists.
+
+SECOND-SERVICE-01 (v1.10.0): a second service of the same WHMCS client gets an account of its own
+through `same_client_as_sub_client_id`. The first id comes only from this client's own live service
+rows on the same WHMCS server (`firstSubClientOfClient()`), never from the email or a field a client
+can edit. Send no email and no password. Create looks for the service's number in the name first,
+so that a retry does not make a duplicate, and takes only an account of the same customer that no
+WHMCS service uses. Nobody can sign in to such an account at the portal: no portal address in its email.
 
 ### Zone ownership (v1.9.5, ZONE-OWN-01..05)
 
@@ -209,8 +216,12 @@ deleted the Panel Sync zones the server keeps.
 
 ### Customer pages and wording (v1.10.0)
 
+- LANG-01: every customer text is a key in `lang/english.php`, read with `PanelDnsResellerLang::t()` or
+  `$dns_t` in a template. Add a new key to all seven files in the same commit; `LanguageTest`
+  compares keys, `:word` places and examples, and finds a literal in a template or on a page.
+  Texts for staff, logs and cron are English, in the code.
 - CLIENT-TEXT-01: nothing a customer reads, or finds in the page source or a download, names
-  PanelDNS. Customer texts live in `PanelDnsResellerText` and the `MSG_*` constants; an API
+  PanelDNS. An API
   message goes through `PanelDnsResellerText::forApiError()`, and one it does not know that
   contains jargon becomes a neutral line, with the original in the module log.
   `tests/CustomerTextTest.php` renders every template and fails otherwise.
@@ -249,6 +260,16 @@ deleted the Panel Sync zones the server keeps.
   Active `tbldomains` row of this client (`configoption12` does not count), zone live on a server,
   two or more nameservers from PanelDNS, and owner or `managedomains`. Anything unknown is a
   refusal. The plan is made again on submit.
+- History, redirects, certificates and lookups are in `PanelDnsResellerZonePages`. A 404 or 403 hides the
+  feature quietly (`offered()` remembers it); never an error on a customer page. Every change a
+  customer makes goes through `customerWrite()`, which sends `X-PanelDNS-On-Behalf-Of: sub-client`.
+- REDIRECTS-01: never ask `/url-redirects` without a checked `zone_id`: a blank one lists the whole
+  organisation on some versions. Send `zone_id` on every write, and compare the redirect's own
+  first. Never show `verification`, `dns_target` or a raw 422 to a customer.
+- METRICS-01: a count that was not read in full is not reported, never 0, because it can be billed.
+  A tenant name that two services share is reported for neither.
+- STAFF-VIEW-01: `AdminServicesTabFields` runs on every view of the page, so nothing is loaded without
+  the `paneldnsview` parameter. Read only.
 - RESYNC-01: Resync Status is `DriftSync::runOne()`, so it follows `decide()` like the cron.
 - ORDER-ZERO-01: an ordered limit fails towards the product's own. Only the option value `unlimited`
   removes it (`orderedLimit()`); 0, blank, negative and other text never do, because a Quantity
@@ -321,7 +342,11 @@ through that layout.
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerRecord.php` — a record: fields, checks
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerLookup.php` — DNS lookups
 - `modules/servers/paneldnsreseller/lib/PanelDnsResellerEmailSetup.php` — Google and Microsoft records
-- `modules/servers/paneldnsreseller/lib/PanelDnsResellerText.php` — customer texts, API message translation
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerZonePages.php` — history, redirects, certificates
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerStaffView.php` — domains and records for staff
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerMetrics.php` — counts for WHMCS Usage Billing
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerLang.php`, `lang/*.php` — customer texts
+- `modules/servers/paneldnsreseller/lib/PanelDnsResellerText.php` — record wording, API message translation
 - `shared/PanelDnsApi.php` — HTTP client for /api/v1
 - `shared/LicenceCheck.php` — licence verification
 - `shared/DriftSync.php` — daily drift sync logic
@@ -353,7 +378,11 @@ API facts the module depends on (re-check when PanelDNS changes):
 - `PATCH /sub-clients/{id}` accepts only `name`, `status`, `zone_limit`, `max_records`
   (email is fixed; `locale` is not accepted, despite the v3.22.0 column).
 - `POST /sub-clients` requires the email unique per org (422 `errors.email`) and a
-  password of 12–255 characters if one is sent.
+  password of 12–255 characters if one is sent. Newer servers take `same_client_as_sub_client_id`
+  instead of both; an id that cannot be used is 422 `reason: same_client_unavailable`. The new
+  sub-client has the first one's email, so an email lookup must prefer the one without that field.
+- `/zones/{id}/changes`, its `/undo`, `/url-redirects?zone_id=`, `/zones/{id}/expiry` and
+  `/zones/{id}/query-logs/summary` answer 404 where the version or plan has no such feature.
 - `GET /legal-version` returns `version` at the top level, not under `data`.
 - `GET /token` (newer servers; 404 otherwise, then skipped) describes the token: `scopes`,
   `restricted`, `days_left`, `default_dns_server`. Ordinary tokens live 90 days; `billing` preset

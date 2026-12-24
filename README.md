@@ -35,6 +35,20 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   the customer's account, and see whether it points here yet
 - **A form for each record type** (v1.10.0) — separate fields for SRV, CAA, TLSA and SSHFP, ALIAS
   records, notes, and search in long lists; all of it works without JavaScript
+- **Change history with undo** (v1.10.0) — for each domain, what changed in the last 90 days, when and
+  by whom (the customer, your team or automatic), with an Undo button. Needs a PanelDNS that
+  offers it; an older one does not show it
+- **Web redirects** (v1.10.0) — send visitors of a name on to another address, where your PanelDNS plan
+  includes redirects
+- **Certificates and lookups** (v1.10.0) — the end date of the website's certificate and the DNS lookups
+  of the last 24 hours, where your PanelDNS plan includes them
+- **Seven languages** (v1.10.0) — the customer pages follow the language of the customer's WHMCS
+  account: English, Spanish, French, German, Portuguese, Simplified and Traditional Chinese. All
+  but English are **machine translated**; corrections are welcome. Any other language shows English
+- **Usage billing** (v1.10.0) — WHMCS can count the domains and records of each service, so you can
+  charge for them. Nothing is charged until you set a price
+- **Domains and records for your support team** (v1.10.0) — on the service page in the admin area, to
+  read only, with links to PanelDNS
 - **Records for new domains** (v1.10.0) — a list per product, for example your web and mail
   server, that is added to every new domain
 - **Setup check** (v1.10.0) — Test Connection and the Check Setup button say what is missing: token
@@ -84,9 +98,11 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 - **WHMCS Sync / ListAccounts** — the WHMCS server Sync tool works out of the box and
   sees every sub-client (paged 50 at a time, up to 5,000); use it to surface orphaned
   or unprovisioned services
-- **One account per client email** — PanelDNS allows one sub-client per email in an
-  organisation. A second DNS order by the same client gets a clear "upgrade the
-  existing service" message instead of a bare HTTP 422, and every other duplicate-email
+- **A second DNS service for the same client** (v1.10.0) — it gets an account of its own, with its own
+  domains and limits, that opens only from WHMCS. Needs a PanelDNS that offers it; with an older
+  one the order gets a clear "upgrade the existing service" message
+- **No account by email alone** — PanelDNS allows one sub-client per email in an
+  organisation. Every other duplicate-email
   case (including a re-order after termination) fails with a message naming the existing
   sub-client and its service. An existing sub-client is never linked on email — the admin
   links it by hand after checking (see INSTALL.md → Troubleshooting)
@@ -191,14 +207,19 @@ modules/servers/paneldnsreseller/      ← what the release ZIP installs
 ├── paneldnsreseller.php               WHMCS module functions (paneldnsreseller_*)
 ├── hooks.php                          cron, domain, addon and client-edit hooks
 ├── templates/client/                  client-area pages (?customAction=zones, records, …)
+├── lang/                              customer texts, one file per language
 └── lib/
     ├── PanelDnsResellerService.php    lifecycle, SSO, admin tab, client area
     ├── PanelDnsResellerHooks.php      hook logic (domain/addon/grace/client edit)
     ├── PanelDnsResellerMigration.php  pre-1.9.3 module-name migration
     ├── PanelDnsResellerModule.php     the module version
-    ├── PanelDnsResellerText.php       texts and wording for customers
+    ├── PanelDnsResellerLang.php       the customer's language
+    ├── PanelDnsResellerText.php       wording of records and of API messages
     ├── EmbeddedDnsManager.php         in-WHMCS zone + record manager
     ├── PanelDnsResellerSetupPages.php copy records, email setup, nameservers
+    ├── PanelDnsResellerZonePages.php  history and undo, redirects, certificates
+    ├── PanelDnsResellerStaffView.php  domains and records for staff
+    ├── PanelDnsResellerMetrics.php    counts for WHMCS Usage Billing
     ├── PanelDnsResellerRecord.php     a record from a form: fields, checks
     ├── PanelDnsResellerLookup.php     DNS lookups of the customer's own domain
     ├── PanelDnsResellerEmailSetup.php Google Workspace and Microsoft 365 records
@@ -246,6 +267,12 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   and live on a DNS server, only to the nameservers PanelDNS gives for it, and only by the account
   owner or a user who may manage domains. Copied records come from the module's own lookup, never
   from the form.
+- **Undo and redirects (v1.10.0).** The domain is checked against the service's own sub-client first,
+  as for records. A redirect is read and compared with the domain before it is changed or
+  deleted, and every write names the domain, so PanelDNS checks it too.
+- **A second service (v1.10.0)** is recognised by the WHMCS client ID: the client's own live service on
+  the same server, and the sub-client ID that staff or the module stored there. The email, custom
+  fields and anything else a client can type play no part.
 - **Forms (v1.10.0).** After a change the browser is redirected, so a refresh does not send it
   again. Deleting a domain asks for its name, and importing records asks for a confirmation.
 - **The WHMCS service password is never sent (v1.10.0).** PanelDNS accounts are created without a
