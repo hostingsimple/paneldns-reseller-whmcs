@@ -116,6 +116,44 @@ class PanelDnsResellerApi
         return substr(hash('sha256', $this->baseUrl . '|' . $this->mode . '|' . $this->apiKey), 0, 16);
     }
 
+    /** KEY-READ-01: what a PanelDNS reseller API token looks like: `<id>|<secret>`. */
+    const KEY_PATTERN = '/^\d+\|\S+$/';
+
+    /**
+     * KEY-READ-01 (v1.10.0): the API token from a tblservers.accesshash column.
+     *
+     * WHMCS passes a module its Access Hash ready to use, but code that runs without a
+     * service (the daily cron, domain, addon and client hooks) reads the server row itself.
+     * Whether that column is encrypted differs between WHMCS versions, and decrypt() of a
+     * value that was never encrypted gives rubbish. So the value is chosen by its shape:
+     *
+     *   1. the decrypted value, when it is a PanelDNS token (this also decides when both are);
+     *   2. else the stored value, when that is one;
+     *   3. else the decrypted value, when it is at least printable ASCII without spaces.
+     *
+     * '' when none fits: the caller reports "API key unreadable" and calls nothing. Neither
+     * value is ever logged. Up to 1.9.9 the decrypted value was used whatever it was, so on a
+     * WHMCS that stores the field as plain text every background job was refused.
+     */
+    public static function serverKey(string $stored): string
+    {
+        $stored    = trim($stored);
+        $decrypted = '';
+        if ($stored !== '' && function_exists('decrypt')) {
+            try {
+                $value     = decrypt($stored);
+                $decrypted = is_string($value) ? trim($value) : '';
+            } catch (\Throwable $e) { /* not an encrypted value */ }
+        }
+
+        $printable = static fn (string $v): bool => preg_match('/^[\x21-\x7E]+$/D', $v) === 1;
+        $isKey     = static fn (string $v): bool => $printable($v) && preg_match(self::KEY_PATTERN, $v) === 1;
+
+        if ($isKey($decrypted)) return $decrypted;
+        if ($isKey($stored)) return $stored;
+        return $printable($decrypted) ? $decrypted : '';
+    }
+
     // ── Generic HTTP ──────────────────────────────────────────────────────────
 
     public function get(string $path, array $query = []): array
@@ -270,6 +308,12 @@ class PanelDnsResellerApi
 
     public function summary(): array { return $this->get('/api/v1/summary'); }
     public function nameservers(): array { return $this->get('/api/v1/org/nameservers'); }
+
+    /**
+     * SETUP-CHECK-01 (v1.10.0): GET /api/v1/token — what this token may do and until when.
+     * A PanelDNS without the endpoint answers 404; callers then skip the check.
+     */
+    public function tokenInfo(): array { return $this->get('/api/v1/token'); }
 
     public function createSubClient(array $data): array { return $this->post('/api/v1/sub-clients', $data); }
     public function getSubClient(int $id): array        { return $this->get("/api/v1/sub-clients/{$id}"); }

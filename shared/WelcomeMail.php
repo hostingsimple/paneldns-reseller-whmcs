@@ -1,23 +1,21 @@
 <?php
 
 /**
- * PanelDnsResellerWelcomeMail — dispatch a "your PanelDNS account is ready" email with a
- * 60-second SSO link.
+ * PanelDnsResellerWelcomeMail — the "your DNS service is ready" email.
  *
- * Uses WHMCS's sendMessage() helper with custom merge fields. The customer
- * gets:
- *   - {$paneldns_login_url}    — one-time signed SSO URL
- *   - {$paneldns_login_expires} — "60 seconds" / human readable
- *   - {$paneldns_portal_url}    — long-lived portal URL (no SSO)
+ * Sent with WHMCS's SendEmail API (https://developers.whmcs.com/api-reference/sendemail/)
+ * from an email template the reseller creates once; INSTALL.md has the text to paste.
  *
- * Two email template names are required (operator creates them in WHMCS
- * Admin → Setup → Email Templates → Product Welcome Emails):
+ * WELCOME-LINK-01 (v1.10.0): the link opens the service's page in WHMCS, where the login
+ * button makes a fresh sign-in each time. Up to 1.9.9 the email carried a portal login
+ * link that worked once and for 60 seconds, so it was dead before most people opened it.
  *
- *   "PanelDNS Platform Welcome"   — for paneldnsplatform (operator selling reseller accounts)
- *   "PanelDNS Reseller Welcome"   — for paneldnsreseller (reseller selling DNS hosting)
- *
- * If the template is missing, sendMessage() returns false and we log+swallow
- * — no fatal error blocking provisioning.
+ * Merge fields (besides WHMCS's own product fields):
+ *   - {$dns_manage_url}   — the service's page in the client area
+ *   - {$dns_nameservers}  — the nameservers to set, one per line
+ *   - {$dns_portal_url}   — the DNS portal's address (sign-in required)
+ * The names used up to 1.9.9 (paneldns_login_url, paneldns_portal_url,
+ * paneldns_nameservers, …) are still filled in, so an existing template keeps working.
  */
 
 if (!defined('WHMCS')) {
@@ -27,80 +25,130 @@ if (!defined('WHMCS')) {
 if (!class_exists('PanelDnsResellerWelcomeMail', false)) {
 class PanelDnsResellerWelcomeMail
 {
-    const TEMPLATE_PLATFORM = 'PanelDNS Platform Welcome';
+    /** The email template's name in WHMCS (Email Templates, type Product). */
     const TEMPLATE_RESELLER = 'PanelDNS Reseller Welcome';
 
     /**
-     * Send the platform-mode welcome email to a freshly provisioned reseller.
+     * Send the welcome email for a service.
      *
-     * @param int   $serviceId WHMCS hosting service ID
-     * @param array $ssoData   Response from POST /platform/v1/orgs/{id}/sso-token,
-     *                         shape: {login_url, expires_in, user:{...}}
-     * @param array $context   Extra merge fields (org_slug, portal_url, etc.)
+     * @param array{nameservers?:string[], portal_url?:string, org_slug?:string, soa_email?:string} $context
+     * @return string|null null when WHMCS accepted it, else what went wrong, for the admin
      */
-    public static function sendPlatform(int $serviceId, array $ssoData, array $context = []): bool
+    public static function send(int $serviceId, array $context = []): ?string
     {
-        return self::send(self::TEMPLATE_PLATFORM, $serviceId, $ssoData, $context);
-    }
-
-    /**
-     * Send the reseller-mode welcome email to a freshly provisioned sub-client.
-     */
-    public static function sendReseller(int $serviceId, array $ssoData, array $context = []): bool
-    {
-        return self::send(self::TEMPLATE_RESELLER, $serviceId, $ssoData, $context);
-    }
-
-    /**
-     * @return bool true on apparent success, false on swallow
-     */
-    private static function send(string $templateName, int $serviceId, array $ssoData, array $context): bool
-    {
-        $merge = array_merge([
-            'paneldns_login_url'      => $ssoData['login_url'] ?? '',
-            'paneldns_login_expires'  => self::humanExpiry($ssoData['expires_in'] ?? 60),
-            'paneldns_portal_url'     => $context['portal_url'] ?? '',
-            'paneldns_org_slug'       => $context['org_slug'] ?? '',
-            'paneldns_nameservers'    => $context['nameservers'] ?? '',
-        ], $context);
-
-        try {
-            // WHMCS Admin API: SendEmail with custom merge fields.
-            if (function_exists('localAPI')) {
-                $result = localAPI('SendEmail', [
-                    'messagename' => $templateName,
-                    'id'          => $serviceId,
-                    'customtype'  => 'product',
-                    // MERGE-VARS-01 (v1.9.3, as paneldns-whmcs): a plain array. The SendEmail
-                    // reference documents customvars as type array; its string form is
-                    // base64(serialize(...)), which WHMCS unserializes. The
-                    // base64(json_encode(...)) used since FIX-M4/M10 is neither, so the
-                    // merge fields could arrive empty. An array avoids serialize() entirely,
-                    // which still meets FIX-M10's object-injection concern.
-                    'customvars'  => $merge,
-                ]);
-
-                if (($result['result'] ?? '') !== 'success') {
-                    self::log("template not found or send failed: {$templateName}", $result);
-                    return false;
-                }
-                return true;
-            }
-        } catch (\Throwable $e) {
-            // SEC-M9 (ported from paneldns-whmcs): log the exception class only —
-            // getMessage() may contain PII (client email, service ID).
-            self::log("welcome mail exception: " . get_class($e), []);
+        if ($serviceId <= 0 || !function_exists('localAPI')) {
+            return 'The welcome email was not sent: WHMCS did not say which service it is for.';
         }
 
-        return false;
+        $url = self::servicePageUrl($serviceId);
+        if ($url === '') {
+            return 'The welcome email was not sent: the WHMCS System URL (General Settings) could not be read.';
+        }
+
+        try {
+            $result = localAPI('SendEmail', [
+                'messagename' => self::TEMPLATE_RESELLER,
+                'id'          => $serviceId,
+                'customtype'  => 'product',
+                // MERGE-VARS-01 (v1.9.3, as paneldns-whmcs): a plain array. The SendEmail
+                // reference documents customvars as type array; its string form is
+                // base64(serialize(...)), which WHMCS unserializes. An array avoids
+                // serialize() entirely.
+                'customvars'  => self::mergeFields($url, $context),
+            ]);
+        } catch (\Throwable $e) {
+            // SEC-M9: class only — getMessage() may contain PII (client email, service ID).
+            self::log('welcome mail exception: ' . get_class($e), []);
+            return 'The welcome email was not sent: WHMCS reported an error (see the module log).';
+        }
+
+        if (is_array($result) && ($result['result'] ?? '') === 'success') {
+            return null;
+        }
+        self::log('welcome mail not sent', is_array($result) ? $result : []);
+        return self::failureText(is_array($result) ? (string) ($result['message'] ?? '') : '');
     }
 
-    /** @internal exposed for unit testing */
-    public static function humanExpiry(int $seconds): string
+    /**
+     * What to tell the admin for a SendEmail error. The two documented template errors get
+     * the fix; anything else is WHMCS's own message.
+     *
+     * @internal public for unit tests.
+     */
+    public static function failureText(string $whmcsMessage): string
     {
-        if ($seconds <= 60)  return "{$seconds} seconds";
-        if ($seconds < 3600) return floor($seconds / 60) . ' minutes';
-        return floor($seconds / 3600) . ' hours';
+        $name = '"' . self::TEMPLATE_RESELLER . '"';
+        if (stripos($whmcsMessage, 'template not found') !== false) {
+            return "The welcome email was not sent: the email template {$name} does not exist. Create it (type Product,"
+                . ' this exact name) with the text in INSTALL.md, Step 5.';
+        }
+        if (stripos($whmcsMessage, 'template is disabled') !== false) {
+            return "The welcome email was not sent: the email template {$name} is disabled.";
+        }
+        $whmcsMessage = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $whmcsMessage));
+        return 'The welcome email was not sent' . ($whmcsMessage !== '' ? ': ' . mb_substr($whmcsMessage, 0, 200) : '.');
+    }
+
+    /** @internal public for unit tests. */
+    public static function mergeFields(string $servicePageUrl, array $context): array
+    {
+        $ns     = implode("\n", array_map('strval', (array) ($context['nameservers'] ?? [])));
+        $portal = (string) ($context['portal_url'] ?? '');
+        return [
+            'dns_manage_url'         => $servicePageUrl,
+            'dns_nameservers'        => $ns,
+            'dns_portal_url'         => $portal,
+            'dns_soa_email'          => (string) ($context['soa_email'] ?? ''),
+            // Templates written for 1.9.9 and earlier.
+            'paneldns_login_url'     => $servicePageUrl,
+            'paneldns_login_expires' => 'no expiry',
+            'paneldns_portal_url'    => $portal,
+            'paneldns_org_slug'      => (string) ($context['org_slug'] ?? ''),
+            'paneldns_nameservers'   => $ns,
+            'portal_url'             => $portal,
+            'org_slug'               => (string) ($context['org_slug'] ?? ''),
+            'nameservers'            => $ns,
+            'soa_email'              => (string) ($context['soa_email'] ?? ''),
+        ];
+    }
+
+    /**
+     * The client area's product details page for a service, from WHMCS's System URL
+     * (https://developers.whmcs.com/api-reference/getconfigurationvalue/). '' if unknown.
+     *
+     * @internal public for unit tests.
+     */
+    public static function servicePageUrl(int $serviceId): string
+    {
+        $base = '';
+        try {
+            $r = localAPI('GetConfigurationValue', ['setting' => 'SystemURL']);
+            if (is_array($r) && ($r['result'] ?? '') === 'success') $base = trim((string) ($r['value'] ?? ''));
+        } catch (\Throwable $e) { /* below */ }
+
+        if (preg_match('#^https?://[^\s"\'<>]+$#i', $base) !== 1) return '';
+        return rtrim($base, '/') . '/clientarea.php?action=productdetails&id=' . $serviceId;
+    }
+
+    /**
+     * SETUP-CHECK-01: is the template there? null when WHMCS did not answer.
+     * https://developers.whmcs.com/api-reference/getemailtemplates/
+     */
+    public static function templateExists(): ?bool
+    {
+        try {
+            $r = function_exists('localAPI') ? localAPI('GetEmailTemplates', ['type' => 'product']) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if (!is_array($r) || ($r['result'] ?? '') !== 'success') return null;
+
+        $list = $r['emailtemplates']['emailtemplate'] ?? $r['emailtemplates'] ?? null;
+        if (!is_array($list)) return null;
+        foreach ($list as $t) {
+            if (is_array($t) && (string) ($t['name'] ?? '') === self::TEMPLATE_RESELLER) return true;
+        }
+        return false;
     }
 
     private static function log(string $msg, array $ctx): void
