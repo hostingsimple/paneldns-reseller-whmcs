@@ -24,6 +24,7 @@ require_once __DIR__ . '/PanelDnsResellerHooks.php'; // grace-marker helpers
 require_once __DIR__ . '/PanelDnsResellerLang.php';
 require_once __DIR__ . '/PanelDnsResellerText.php';
 require_once __DIR__ . '/EmbeddedDnsManager.php';
+require_once __DIR__ . '/PanelDnsResellerStaffView.php'; // STAFF-VIEW-01
 
 class PanelDnsResellerService
 {
@@ -1217,7 +1218,7 @@ class PanelDnsResellerService
         foreach ($batch as $i => $row) {
             try {
                 if ($i > 0) {
-                    self::$usagePause !== null ? (self::$usagePause)() : usleep(self::USAGE_PACE_MICROSECONDS);
+                    self::usagePause();
                 }
                 $resp   = $api->subClientSummary((int) PanelDnsResellerHooks::parseId($row->paneldns_id));
                 $status = (int) ($resp['status'] ?? 0);
@@ -1313,6 +1314,18 @@ class PanelDnsResellerService
         return $out;
     }
 
+    /** @internal the wait between two calls of UsageUpdate and of the usage metrics */
+    public static function usagePause(): void
+    {
+        self::$usagePause !== null ? (self::$usagePause)() : usleep(self::USAGE_PACE_MICROSECONDS);
+    }
+
+    /** @internal METRICS-01: buildApi() for PanelDnsResellerMetrics */
+    public static function apiFor(array $params): PanelDnsResellerApi
+    {
+        return self::buildApi($params);
+    }
+
     private static function usageLog(int $serverId, string $msg): void
     {
         if (function_exists('logActivity')) {
@@ -1339,13 +1352,20 @@ class PanelDnsResellerService
      */
     public static function adminSso(array $params): array
     {
+        $url = self::dashboardUrl($params);
+        return $url === ''
+            ? ['success' => false, 'errorMsg' => 'Enter the hostname of your PanelDNS in this server first.']
+            : ['success' => true, 'redirectTo' => $url . '/zones'];
+    }
+
+    /** The address of the PanelDNS dashboard, '' without a usable hostname. */
+    private static function dashboardUrl(array $params): string
+    {
         $host = strtolower(trim((string) ($params['serverhostname'] ?? '')));
         $port = (int) ($params['serverport'] ?? 0);
-        if (preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host) !== 1) {
-            return ['success' => false, 'errorMsg' => 'Enter the hostname of your PanelDNS in this server first.'];
-        }
-        return ['success' => true, 'redirectTo' => (!empty($params['serversecure']) ? 'https' : 'http') . '://' . $host
-            . ($port > 0 && !in_array($port, [80, 443], true) ? ':' . $port : '') . '/zones'];
+        if (preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host) !== 1) return '';
+        return (!empty($params['serversecure']) ? 'https' : 'http') . '://' . $host
+            . ($port > 0 && !in_array($port, [80, 443], true) ? ':' . $port : '');
     }
 
     /**
@@ -1862,6 +1882,8 @@ class PanelDnsResellerService
                 . ($recsLimit > 0 ? 'up to ' . $recsLimit . ' per zone' : 'no limit per zone'),
             'Last updated'           => $updatedDisplay,
             'Zones'                  => $zoneNames,
+            // STAFF-VIEW-01: a link, until it is clicked.
+            'DNS records'            => PanelDnsResellerStaffView::html($svc->api, $params, $id, $_GET, self::dashboardUrl($params)),
             'Server'                 => htmlspecialchars(
                 ($svc->params['serverhostname'] ?? ''),
                 ENT_QUOTES,

@@ -1,0 +1,139 @@
+<?php
+
+/**
+ * STAFF-VIEW-01 (v1.10.0): the domains and records of one service, for staff on the service
+ * page in the WHMCS admin area. To read only: nothing here can change a record, and each
+ * domain has a link to the PanelDNS dashboard, where staff sign in themselves.
+ *
+ * Loaded on demand. WHMCS calls AdminServicesTabFields for every view of a service page, and
+ * documents no hook to load a part of it later
+ * (https://developers.whmcs.com/provisioning-modules/admin-services-tab/), so a link opens
+ * the same page with one more parameter, and only then is PanelDNS asked. WHMCS has checked
+ * by then that this admin may see the service.
+ */
+
+if (!defined('WHMCS')) {
+    die('Access denied.');
+}
+
+final class PanelDnsResellerStaffView
+{
+    /** Records on one page; PanelDNS takes 1 to 500. */
+    const RECORDS_SHOWN = 100;
+
+    /** PanelDNS lists 50 zones a page, whatever is asked. */
+    const ZONES_SHOWN = 50;
+
+    /**
+     * @param array $params      WHMCS module parameters of the service
+     * @param int   $subClientId from the service's Dedicated IP
+     * @param array $query       the page's address ($_GET)
+     * @param string $dashboard  '' or the address of PanelDNS, without a slash at the end
+     * @return string HTML, with every value escaped
+     */
+    public static function html(PanelDnsResellerApi $api, array $params, int $subClientId, array $query, string $dashboard): string
+    {
+        $page = 'clientsservices.php?userid=' . (int) ($params['userid'] ?? 0) . '&id=' . (int) ($params['serviceid'] ?? 0);
+        if (!isset($query['paneldnsview'])) {
+            return self::link($page . '&paneldnsview=1', 'Show domains and records');
+        }
+        $zoneId = PanelDnsResellerHooks::parseId($query['paneldnszone'] ?? null);
+        $no     = max(1, min(1000, (int) (is_scalar($query['paneldnspage'] ?? null) ? $query['paneldnspage'] : 1)));
+        $html   = $zoneId !== null
+            ? self::records($api, $page, $subClientId, $zoneId, $no, $dashboard)
+            : self::zones($api, $page, $subClientId, $no, $dashboard);
+        return $html . '<p>' . self::link($page, 'Hide') . '</p>';
+    }
+
+    private static function zones(PanelDnsResellerApi $api, string $page, int $subClientId, int $no, string $dashboard): string
+    {
+        $resp = $api->get('/api/v1/zones', ['sub_client_id' => $subClientId, 'page' => $no]);
+        if (!$resp['ok'] || !is_array($resp['data'])) return self::failed($resp);
+
+        $rows = [];
+        foreach ($resp['data'] as $z) {
+            // The list is asked for one customer; a row of anyone else is never shown.
+            if (!is_array($z) || PanelDnsResellerHooks::parseId($z['sub_client_id'] ?? null) !== $subClientId) continue;
+            $id     = (int) ($z['id'] ?? 0);
+            $rows[] = [
+                self::link("{$page}&paneldnsview=1&paneldnszone={$id}", (string) ($z['name'] ?? '')),
+                self::text($z['status'] ?? ''),
+                $dashboard !== '' ? self::link("{$dashboard}/zones/{$id}", 'Open in PanelDNS', true) : '',
+            ];
+        }
+        if ($rows === [] && $no === 1) return '<p>No domains yet.</p>';
+        return self::table(['Domain', 'Status', 'PanelDNS'], $rows)
+            . self::pages("{$page}&paneldnsview=1", $no, (int) ($resp['meta']['total'] ?? 0), self::ZONES_SHOWN);
+    }
+
+    private static function records(PanelDnsResellerApi $api, string $page, int $subClientId, int $zoneId, int $no, string $dashboard): string
+    {
+        $back = '<p>' . self::link($page . '&paneldnsview=1', 'All domains') . '</p>';
+        $resp = $api->get("/api/v1/zones/{$zoneId}");
+        if (!$resp['ok'] || !is_array($resp['data'])) return $back . self::failed($resp);
+        $zone = $resp['data'];
+        // The number comes from the address: only a zone of this service's customer.
+        if ((int) ($zone['id'] ?? 0) !== $zoneId || PanelDnsResellerHooks::parseId($zone['sub_client_id'] ?? null) !== $subClientId) {
+            return $back . '<p>That domain does not belong to this service.</p>';
+        }
+
+        $resp = $api->get("/api/v1/zones/{$zoneId}/records", ['page' => $no, 'per_page' => self::RECORDS_SHOWN]);
+        $head = '<p><strong>' . self::text($zone['name'] ?? '') . '</strong>'
+            . ($dashboard !== '' ? ' ' . self::link("{$dashboard}/zones/{$zoneId}", 'Open in PanelDNS', true) : '') . '</p>';
+        if (!$resp['ok'] || !is_array($resp['data'])) return $back . $head . self::failed($resp);
+
+        $rows = [];
+        foreach ($resp['data'] as $r) {
+            if (!is_array($r)) continue;
+            $type   = strtoupper((string) ($r['type'] ?? ''));
+            $value  = (in_array($type, PanelDnsResellerText::PRIORITY_TYPES, true) ? (string) ($r['priority'] ?? '') . ' ' : '') . (string) ($r['content'] ?? '');
+            $rows[] = [
+                self::text($type),
+                self::text($r['name'] ?? ''),
+                '<span style="word-break:break-all;">' . self::text(ltrim($value)) . '</span>',
+                self::text($r['ttl'] ?? ''),
+            ];
+        }
+        return $back . $head . ($rows === [] && $no === 1 ? '<p>No records yet.</p>' : self::table(['Type', 'Name', 'Value', 'TTL'], $rows))
+            . self::pages("{$page}&paneldnsview=1&paneldnszone={$zoneId}", $no, (int) ($resp['meta']['total'] ?? 0), self::RECORDS_SHOWN);
+    }
+
+    private static function failed(array $resp): string
+    {
+        return '<p>' . self::text(match ((int) ($resp['status'] ?? 0)) {
+            404      => 'PanelDNS does not have that domain any more.',
+            429      => 'PanelDNS is busy. Open this again in a minute.',
+            401, 403 => 'PanelDNS refused the API token. It needs the scopes zones:read and records:read.',
+            default  => 'PanelDNS did not answer. The module log has the details.',
+        }) . '</p>';
+    }
+
+    /** @param list<string> $head @param list<list<string>> $rows cells that are HTML already */
+    private static function table(array $head, array $rows): string
+    {
+        $html = '<table class="table table-condensed table-striped"><thead><tr>';
+        foreach ($head as $h) $html .= '<th scope="col">' . self::text($h) . '</th>';
+        $html .= '</tr></thead><tbody>';
+        foreach ($rows as $row) $html .= '<tr><td>' . implode('</td><td>', $row) . '</td></tr>';
+        return $html . '</tbody></table>';
+    }
+
+    private static function pages(string $url, int $no, int $total, int $size): string
+    {
+        $last = max(1, (int) ceil($total / $size));
+        if ($last === 1) return '';
+        return '<p>' . ($no > 1 ? self::link("{$url}&paneldnspage=" . ($no - 1), 'Previous') . ' ' : '')
+            . "Page {$no} of {$last}, {$total} in total"
+            . ($no < $last ? ' ' . self::link("{$url}&paneldnspage=" . ($no + 1), 'Next') : '') . '</p>';
+    }
+
+    private static function link(string $url, string $text, bool $newTab = false): string
+    {
+        return '<a href="' . self::text($url) . '"' . ($newTab ? ' target="_blank" rel="noopener noreferrer"' : '') . '>' . self::text($text) . '</a>';
+    }
+
+    private static function text($v): string
+    {
+        return htmlspecialchars(is_scalar($v) ? (string) $v : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}

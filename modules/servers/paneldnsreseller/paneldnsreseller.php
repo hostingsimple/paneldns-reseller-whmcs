@@ -347,6 +347,18 @@ function paneldnsreseller_UsageUpdate(array $params): void
 }
 
 /**
+ * MetricProvider — the number of domains and records of each service, for WHMCS Usage
+ * Billing (METRICS-01). WHMCS 7.9 and later call it. Nothing is charged until the reseller
+ * switches a metric on for a product and sets a price.
+ * https://developers.whmcs.com/provisioning-modules/usage-metrics/
+ */
+function paneldnsreseller_MetricProvider($params)
+{
+    require_once __DIR__ . '/lib/PanelDnsResellerMetrics.php';
+    return new PanelDnsResellerMetrics((array) $params);
+}
+
+/**
  * ClientArea — the product details page. CLIENT-ROUTE-01 (v1.9.3): the embedded DNS
  * pages (zones, records, create, import, export and the do-* form targets) are chosen
  * by the `customAction` request parameter, the pattern WHMCS's sample provisioning
