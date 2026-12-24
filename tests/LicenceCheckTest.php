@@ -249,8 +249,9 @@ final class LicenceCheckTest extends TestCase
             'reason'     => 'x',
         ]);
 
-        // When tbladdonmodules has no entry (in tests it doesn't), banner
-        // falls back to a guidance hint, not a blank URL.
-        $this->assertStringContainsString('Setup → Addon Modules', $banner);
+        // LICENCE-TEXT-01 (v1.10.0): this module has no settings page, so the hint names
+        // PanelDNS's own billing page, not a WHMCS menu that is not there.
+        $this->assertStringContainsString('your PanelDNS account, under Billing', $banner);
+        $this->assertStringNotContainsString('Addon Modules', $banner);
     }
 }

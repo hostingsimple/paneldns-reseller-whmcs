@@ -55,12 +55,11 @@ function paneldnsreseller_MetaData(): array
         'DisplayName'                              => 'PanelDNS (Reseller — Sub-client DNS Hosting)',
         'APIVersion'                               => '1.1',
         'RequiresServer'                           => true,
-        // Adds a "Login to PanelDNS as Client" link button in the admin
-        // service detail page that redirects the admin's browser to the
-        // sub-client's authenticated portal session via SSO.
-        'AdminSingleSignOnLabel'                   => 'Login to PanelDNS as Client',
-        // The button on the customer's service page. CLIENT-TEXT-01 (v1.10.0): customers
-        // buy from the reseller, so it does not name PanelDNS.
+        // ADMIN-SSO-01 (v1.10.0): the button on a server in the server list; it opens the
+        // reseller's own PanelDNS dashboard.
+        'AdminSingleSignOnLabel'                   => 'Open PanelDNS',
+        // The button on the service page, for the customer and for staff. CLIENT-TEXT-01
+        // (v1.10.0): customers buy from the reseller, so it does not name PanelDNS.
         'ServiceSingleSignOnLabel'                 => 'Open DNS control panel',
         'ListAccountsUniqueIdentifierDisplayName'  => 'PanelDNS Sub-client ID',
         // SYNC-ID-01 (v1.10.0): Server Sync compares 'domain', 'username' or
@@ -217,8 +216,7 @@ function paneldnsreseller_AdminCustomButtonArray(): array
         // server module; a button on a service page is what it does document
         // (https://developers.whmcs.com/provisioning-modules/custom-functions/).
         'Bulk Sync (all services on this server)' => 'bulkSync',
-        // "Login to PanelDNS as Client" is now handled by AdminSingleSignOn()
-        // which provides a proper browser redirect rather than a custom button.
+        // Logging in to the customer's DNS control panel is ServiceSingleSignOn().
     ];
 }
 
@@ -268,10 +266,8 @@ function paneldnsreseller_AdminServicesTabFields(array $params): array
 }
 
 /**
- * AdminSingleSignOn — WHMCS calls this when the admin clicks
- * "Login to PanelDNS as Client" in the service detail page.
- * Mints a 60-second SSO token and redirects the admin's browser
- * to the sub-client's authenticated portal session.
+ * AdminSingleSignOn — the "Open PanelDNS" button on a server in the server list
+ * (ADMIN-SSO-01). Opens the reseller's PanelDNS dashboard; staff sign in there.
  *
  * @return array{success: bool, redirectTo?: string, errorMsg?: string}
  */
@@ -300,9 +296,10 @@ function paneldnsreseller_ListAccounts(array $params): array
 }
 
 /**
- * ServiceSingleSignOn — WHMCS calls this when the client clicks
- * "Open DNS control panel" on their service page in the client area.
- * Works the same as AdminSingleSignOn but is triggered client-side.
+ * ServiceSingleSignOn — WHMCS calls this for "Open DNS control panel", which the customer
+ * has on their service page and staff have on the service in the admin area
+ * (https://developers.whmcs.com/provisioning-modules/single-sign-on/). Mints a 60-second
+ * login link to the customer's DNS control panel.
  *
  * @return array{success: bool, redirectTo?: string, errorMsg?: string}
  */

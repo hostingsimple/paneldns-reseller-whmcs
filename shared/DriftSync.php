@@ -210,6 +210,23 @@ class PanelDnsResellerDriftSync
         return array_values($rows);
     }
 
+    /**
+     * RESYNC-01: reconcile one service now (the "Resync Status" button). Same rules and same
+     * results as a daily run; the cursor is not moved.
+     *
+     * @return string see reconcile()
+     */
+    public static function runOne(int $serviceId): string
+    {
+        try {
+            $row = self::servicesQuery()->where('tblhosting.id', $serviceId)->first();
+            return $row ? self::reconcile($row) : 'skip';
+        } catch (\Throwable $e) {
+            self::log('resync failed for #' . $serviceId . ': ' . get_class($e));
+            return 'error';
+        }
+    }
+
     /** This module's services that are not ended. */
     private static function servicesQuery()
     {

@@ -26,6 +26,7 @@ class PanelDnsResellerText
         'A'     => 'Points a name to an IPv4 address, such as your website.',
         'AAAA'  => 'Points a name to an IPv6 address.',
         'CNAME' => 'Makes a name follow another name, such as www to your website.',
+        'ALIAS' => 'Points the domain itself to another name, where a CNAME is not allowed.',
         'MX'    => 'Says which server receives your email.',
         'TXT'   => 'Holds text, such as a code that proves you own the domain, or email settings.',
         'NS'    => 'Hands part of the domain to other nameservers.',
@@ -43,6 +44,7 @@ class PanelDnsResellerText
         'A'     => '203.0.113.10',
         'AAAA'  => '2001:db8::10',
         'CNAME' => 'shop.example.com',
+        'ALIAS' => 'shop.example.com',
         'MX'    => 'mail.example.com',
         'TXT'   => 'v=spf1 include:example.com ~all',
         'NS'    => 'ns1.example.com',
@@ -55,9 +57,22 @@ class PanelDnsResellerText
         'NAPTR' => '100 10 "u" "E2U+sip" "!^.*$!sip:info@example.com!" .',
     ];
 
+    /** RECORD-FORM-01: what the value of a type is; "Value" for the others. */
+    const VALUE_LABELS = [
+        'A' => 'IPv4 address', 'AAAA' => 'IPv6 address', 'CNAME' => 'Points to', 'ALIAS' => 'Points to', 'MX' => 'Mail server',
+        'TXT' => 'Text', 'NS' => 'Nameserver', 'SRV' => 'Value', 'CAA' => 'Value', 'HTTPS' => 'Value', 'PTR' => 'Points to',
+        'TLSA' => 'Value', 'SSHFP' => 'Value', 'NAPTR' => 'Value',
+    ];
+
+    /** RECORD-FORM-01: an example name per type. */
+    const NAME_EXAMPLES = [
+        'A' => 'www', 'AAAA' => 'www', 'CNAME' => 'www', 'ALIAS' => '@', 'MX' => 'news', 'TXT' => '_dmarc', 'NS' => 'office',
+        'SRV' => '_sip._tcp', 'CAA' => 'www', 'HTTPS' => 'www', 'PTR' => '10', 'TLSA' => '_443._tcp.www', 'SSHFP' => 'server', 'NAPTR' => 'sip',
+    ];
+
     /**
-     * RECORD-LOCK-01: types a domain can hold that this form cannot create. Such a record
-     * keeps its type when it is edited.
+     * RECORD-LOCK-01: types whose records keep their type when they are edited: the form
+     * cannot create them, or (ALIAS) another type cannot become one.
      */
     const KEEP_TYPES = ['ALIAS', 'DS', 'DNAME', 'HINFO', 'LOC', 'SPF', 'SOA'];
 
@@ -80,6 +95,9 @@ class PanelDnsResellerText
         '/record limit.*?\((\d+) records/i'                 => 'A domain can have up to $1 records in your plan. Delete some you no longer need, or upgrade.',
         '/record limit/i'                                   => 'This domain has reached the number of records in your plan. Delete some you no longer need, or upgrade.',
         "/record type '([A-Z0-9]{1,12})' is not allowed/i"  => '$1 records are not available for this domain.',
+        '/ALIAS records are not available/i'                => 'ALIAS records are not available for this domain. Use A or AAAA records instead.',
+        '/ALIAS records can.t be used on a DNSSEC/i'        => 'ALIAS records cannot be used while DNSSEC is on for this domain.',
+        '/has ALIAS records/i'                              => 'This domain has ALIAS records, which do not work with DNSSEC. Replace them with A or AAAA records first.',
         '/protected|read-?only/i'                           => self::MSG_LOCKED,
         '/suspended|frozen|freeze/i'                        => self::MSG_PAUSED,
         '/need approval/i'                                  => 'Changes to your DNS need approval, so a file cannot be imported. Add the records one at a time instead.',
@@ -176,8 +194,10 @@ class PanelDnsResellerText
     /**
      * A date from the API (ISO 8601, UTC) in the reseller's Client Date Format, with
      * WHMCS's own helper: https://developers.whmcs.com/advanced/date-functions/
+     *
+     * @param bool $client false: the staff's own date format, for the admin area
      */
-    public static function date(?string $iso): string
+    public static function date(?string $iso, bool $client = true): string
     {
         $iso = trim((string) $iso);
         if ($iso === '') return '';
@@ -188,7 +208,7 @@ class PanelDnsResellerText
             return '';
         }
         if (function_exists('fromMySQLDate')) {
-            $out = fromMySQLDate($d->format('Y-m-d H:i:s'), true, true);
+            $out = fromMySQLDate($d->format('Y-m-d H:i:s'), true, $client);
             if (is_string($out) && $out !== '') return $out;
         }
         return $d->format('j M Y, g:i a');

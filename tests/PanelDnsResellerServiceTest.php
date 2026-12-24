@@ -296,11 +296,9 @@ final class PanelDnsResellerServiceTest extends TestCase
         $this->api->on('POST', '/api/v1/sub-clients/99/sso-token', FakeApi::json(200, ['ok' => true, 'data' => ['login_url' => 'https://paneldns.test/portal/sso/consume?token=victim']]));
         $params = $this->params(['customfields' => ['paneldns_sub_client_id' => '99']]);
 
-        foreach (['adminSso', 'clientSso'] as $fn) {
-            $r = PanelDnsResellerService::$fn($params);
-            $this->assertFalse($r['success'], $fn);
-            $this->assertSame($fn === 'adminSso' ? 'Service not provisioned yet.' : PanelDnsResellerService::MSG_NOT_READY, $r['errorMsg'], $fn);
-        }
+        $r = PanelDnsResellerService::clientSso($params);
+        $this->assertFalse($r['success']);
+        $this->assertSame(PanelDnsResellerService::MSG_NOT_READY, $r['errorMsg']);
         $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/99/sso-token'));
 
         // With a Dedicated IP set, that wins and the custom field is ignored.
@@ -430,10 +428,11 @@ final class PanelDnsResellerServiceTest extends TestCase
         $params = $this->params();
         $params['model'] = (object) ['dedicatedip' => '77'];
 
-        foreach (['adminSso', 'clientSso'] as $fn) {
+        // ADMIN-SSO-01 (v1.10.0): the server button opens the reseller's dashboard.
+        foreach (['adminSso' => 'https://paneldns.test/zones', 'clientSso' => 'https://paneldns.test/portal/sso/consume?token=x'] as $fn => $url) {
             $r = PanelDnsResellerService::$fn($params);
             $this->assertTrue($r['success'], $fn);
-            $this->assertSame('https://paneldns.test/portal/sso/consume?token=x', $r['redirectTo'], $fn);
+            $this->assertSame($url, $r['redirectTo'], $fn);
             $this->assertArrayNotHasKey('redirectUrl', $r, $fn);
         }
     }
@@ -444,9 +443,9 @@ final class PanelDnsResellerServiceTest extends TestCase
         $params = $this->params();
         $params['model'] = (object) ['dedicatedip' => '77'];
 
-        $r = PanelDnsResellerService::adminSso($params);
+        $r = PanelDnsResellerService::clientSso($params);
         $this->assertFalse($r['success']);
-        $this->assertSame('Sub-client is not active.', $r['errorMsg']);
+        $this->assertSame(PanelDnsResellerService::MSG_LOGIN_FAILED, $r['errorMsg']);
     }
 
     public function test_welcome_email_passes_customvars_as_an_array(): void

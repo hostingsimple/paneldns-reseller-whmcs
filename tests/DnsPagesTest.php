@@ -287,7 +287,7 @@ final class DnsPagesTest extends TestCase
         $this->assertSame(['name' => '@', 'content' => 'lb2.example.net', 'ttl' => 300], $this->api->callsTo('PATCH', '/api/v1/zones/9/records/5')[0]['body']);
 
         $_SESSION['paneldns_csrf_500'] = 'tok';
-        $this->assertStringContainsString('Choose a record type', $this->post('do-record-create', ['type' => 'ALIAS', 'content' => 'x']), 'not for a new record');
+        $this->assertStringContainsString('Choose a record type', $this->post('do-record-create', ['type' => 'DNAME', 'content' => 'x.example.net']), 'not for a new record');
     }
 
     public function test_priority_goes_only_with_the_types_that_have_one(): void

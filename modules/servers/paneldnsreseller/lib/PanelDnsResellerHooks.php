@@ -161,6 +161,32 @@ class PanelDnsResellerHooks
     }
 
     /**
+     * NS-CHANGE-01 (v1.10.0): the id of this client's own Active WHMCS domain with exactly
+     * this name, or null (none, or more than one). The same rule as clientDomainStatuses();
+     * throws on a DB error, so callers refuse rather than guess.
+     */
+    public static function clientDomainId(int $userId, string $domain): ?int
+    {
+        $domain = strtolower(trim($domain));
+        if ($userId <= 0 || $domain === '') return null;
+
+        $names = self::domainNames($domain);
+        $ids   = [];
+        foreach (\WHMCS\Database\Capsule::table('tbldomains')
+            ->where('userid', $userId)
+            ->where('status', 'Active')
+            ->whereIn('domain', $names)
+            ->select(['id', 'userid', 'domain', 'status'])
+            ->get() as $row) {
+            if ((int) ($row->userid ?? 0) === $userId && ($row->status ?? '') === 'Active'
+                && in_array(mb_strtolower((string) ($row->domain ?? '')), $names, true)) {
+                $ids[] = (int) ($row->id ?? 0);
+            }
+        }
+        return count($ids) === 1 && $ids[0] > 0 ? $ids[0] : null;
+    }
+
+    /**
      * ZONE-OWN-04: the domain is (or has just become) the client's: a tbldomains row of
      * theirs in a live status. Pending Transfer counts only when the caller is the
      * transfer-completed hook, which is WHMCS saying the transfer is done.
@@ -307,6 +333,14 @@ class PanelDnsResellerHooks
             return $resp;
         }
 
+        // CREATE-WARN-01 (v1.10.0): a 201 can say that records of the PanelDNS zone template
+        // were refused. Up to 1.9.9 nobody heard about it.
+        $warnings = self::createWarnings($resp);
+        if ($warnings !== []) {
+            logActivity("PanelDNS: {$domain} (service #{$serviceId}) was added, with a warning: "
+                . substr(implode(' ', $warnings), 0, 600), $userId);
+        }
+
         if (!self::zoneIsLive($resp)) {
             logActivity("PanelDNS: {$domain} (service #{$serviceId}) was added but is on no DNS server, so it does not"
                 . ' answer yet. Set a default DNS server in PanelDNS (or a "DNS Server ID" on the product), then put this'
@@ -319,6 +353,19 @@ class PanelDnsResellerHooks
             self::addDefaultRecords($api, $zoneId, $domain, (string) ($opts['default_records'] ?? ''), $serviceId, $userId);
         }
         return $resp;
+    }
+
+    /**
+     * CREATE-WARN-01: the `warnings` list of a created zone (records that were not added).
+     * The separate `warning` is "on no DNS server", which zoneIsLive() covers.
+     *
+     * @return string[]
+     */
+    public static function createWarnings(array $resp): array
+    {
+        $body = ($resp['ok'] ?? false) ? json_decode((string) ($resp['raw_body'] ?? ''), true) : null;
+        $list = is_array($body) && is_array($body['warnings'] ?? null) ? $body['warnings'] : [];
+        return array_values(array_filter(array_map(static fn ($w) => is_string($w) ? trim($w) : '', $list), static fn (string $w) => $w !== ''));
     }
 
     /** ZONE-SERVER-01: false when a created primary zone is on no DNS server. */

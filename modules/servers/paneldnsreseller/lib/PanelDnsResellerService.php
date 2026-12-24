@@ -19,6 +19,7 @@ if (!defined('WHMCS')) {
 require_once __DIR__ . '/PanelDnsApi.php';
 require_once __DIR__ . '/LicenceCheck.php';
 require_once __DIR__ . '/WelcomeMail.php';
+require_once __DIR__ . '/DriftSync.php'; // RESYNC-01
 require_once __DIR__ . '/PanelDnsResellerHooks.php'; // grace-marker helpers
 require_once __DIR__ . '/PanelDnsResellerText.php';
 require_once __DIR__ . '/EmbeddedDnsManager.php';
@@ -391,10 +392,12 @@ class PanelDnsResellerService
         // CONF-01: WHMCS Configurable Options (per-order) take precedence over
         // product-level config options so resellers can offer tiered plans at checkout.
         // Set up a Configurable Option named exactly "Zone Limit" on the product to
-        // let customers choose at order time.
-        $zoneLimit  = (int) (!empty($orderOptions['Zone Limit']) ? $orderOptions['Zone Limit'] : $productZones);
-        $maxRecords = (int) (!empty($orderOptions['Max Records Per Zone'])
-            ? $orderOptions['Max Records Per Zone'] : $productRecords);
+        // let customers choose at order time. ORDER-ZERO-01 (v1.10.0): an ordered 0 ("no
+        // limit") counts too; up to 1.9.9 it was ignored and the product's limit was set.
+        $ordered = static fn (string $name, $product): int
+            => (int) (is_numeric($orderOptions[$name] ?? null) ? $orderOptions[$name] : $product);
+        $zoneLimit  = $ordered('Zone Limit', $productZones);
+        $maxRecords = $ordered('Max Records Per Zone', $productRecords);
 
         // ADDON-ZONES-01 (v1.9.6): plus every active "… +N Zones" addon on this
         // service, so CreateAccount, a package upgrade and an addon change all set the same
@@ -922,17 +925,38 @@ class PanelDnsResellerService
         return ['problems' => $problems, 'notes' => $notes, 'info' => $info];
     }
 
+    /**
+     * RESYNC-01 (v1.10.0): the "Resync Status" button compares this service with its
+     * sub-client now, by the rules of the daily drift sync, and reads the counts and limits
+     * again. Up to 1.9.9 it only emptied a one-minute cache.
+     */
     public function resyncStatus(): string
     {
         $id = $this->subClientId();
-        if (!$id) return 'No sub-client id.';
-        $resp = $this->api->subClientSummary($id);
-        if ($resp['ok']) {
-            self::cachePut('paneldns-sub-summary:' . $id, null, 1); // drop the admin-tab cache
+        if (!$id) return self::STAFF_RUN_CREATE;
+
+        $result = PanelDnsResellerDriftSync::runOne((int) ($this->params['serviceid'] ?? 0));
+        foreach (['paneldns-sub-summary:', 'paneldns-client-sub-summary:', 'paneldns-sub-limits:'] as $key) {
+            self::cachePut($key . $id, null, 1);
         }
         // SEC-H8: never return raw API error strings — already logged by PanelDnsResellerApi::logCall()
-        return $resp['ok'] ? 'success' : 'Resync failed. See module log for details.';
+        return match ($result) {
+            'none', 'fixed' => 'success',
+            'reported'      => 'WHMCS and PanelDNS show a different status for this customer, and nothing was changed. The WHMCS Activity Log says what to check.',
+            'not_found'     => "PanelDNS has no sub-client {$id} for this API token. Check the Dedicated IP field and the server's Access Hash.",
+            'rate_limited'  => 'PanelDNS is busy. Try again in a minute.',
+            'auth'          => self::STAFF_SCOPE_HELP,
+            'no_key'        => self::MSG_KEY_UNREADABLE,
+            'skip'          => 'There is nothing to compare: this service has ended, or its server cannot be used. Run Check Setup.',
+            default         => 'Resync failed. See module log for details.',
+        };
     }
+
+    const STAFF_RUN_CREATE = 'Not set up in PanelDNS yet. Run Create under Module Commands.';
+
+    /** ADMIN-TAB-01: a refused token, and what to do about it. */
+    const STAFF_SCOPE_HELP = 'PanelDNS refused the API token: it is wrong, has expired, or is missing the scope sub_clients:read.'
+        . " In PanelDNS create a token with the scopes listed in INSTALL.md, put it in the server's Access Hash and save.";
 
     /**
      * ServiceSingleSignOn / client SSO: mint a portal token and return a redirect URL.
@@ -1149,37 +1173,25 @@ class PanelDnsResellerService
     }
 
     /**
-     * AdminSingleSignOn — mint a portal SSO token and return a redirect URL.
-     * WHMCS calls this when the admin clicks the SSO button on the service page
-     * and redirects the admin's browser to the returned URL.
+     * ADMIN-SSO-01 (v1.10.0): the button on a server in the server list. WHMCS documents
+     * AdminSingleSignOn as the way into the *server's* panel and passes the server's details,
+     * no service (https://developers.whmcs.com/provisioning-modules/single-sign-on/), so
+     * this opens the reseller's own PanelDNS dashboard, where staff sign in themselves:
+     * PanelDNS issues no login link for a staff account. Up to 1.9.9 it looked for a customer
+     * and always answered "Service not provisioned yet." Logging in to a customer's service
+     * is ServiceSingleSignOn, which WHMCS shows staff on the service page.
      *
      * @return array{success: bool, redirectTo?: string, errorMsg?: string}
      */
     public static function adminSso(array $params): array
     {
-        try {
-            $svc = new self($params);
-            $id  = $svc->subClientId();
-            if (!$id) {
-                return ['success' => false, 'errorMsg' => 'Service not provisioned yet.'];
-            }
-
-            $resp = $svc->api->mintSubClientSsoToken($id);
-            if (!$resp['ok'] || empty($resp['data']['login_url'])) {
-                return ['success' => false, 'errorMsg' => $resp['error'] ?? 'SSO token mint failed.'];
-            }
-
-            // SSO-REDIRECT-01 (v1.9.3): WHMCS reads the target from 'redirectTo'
-            // (developers.whmcs.com/provisioning-modules/single-sign-on/). Up to 1.9.2 this
-            // returned 'redirectUrl', so the Login buttons never redirected.
-            return ['success' => true, 'redirectTo' => (string) $resp['data']['login_url']];
-        } catch (\Throwable $e) {
-            // FIX-C2: redact exception detail from admin SSO error message.
-            if (function_exists('logModuleCall')) {
-                logModuleCall(self::MODULE, 'error:adminSso', [], get_class($e) . ': ' . $e->getMessage(), '');
-            }
-            return ['success' => false, 'errorMsg' => 'PanelDNS: SSO error (see module log).'];
+        $host = strtolower(trim((string) ($params['serverhostname'] ?? '')));
+        $port = (int) ($params['serverport'] ?? 0);
+        if (preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host) !== 1) {
+            return ['success' => false, 'errorMsg' => 'Enter the hostname of your PanelDNS in this server first.'];
         }
+        return ['success' => true, 'redirectTo' => (!empty($params['serversecure']) ? 'https' : 'http') . '://' . $host
+            . ($port > 0 && !in_array($port, [80, 443], true) ? ':' . $port : '') . '/zones'];
     }
 
     /**
@@ -1592,7 +1604,7 @@ class PanelDnsResellerService
         }
         $id  = $svc->subClientId();
         if (!$id) {
-            return ['PanelDNS' => '<em>Not provisioned yet.</em>'];
+            return ['PanelDNS' => self::STAFF_RUN_CREATE];
         }
 
         $cacheKey = 'paneldns-sub-summary:' . $id;
@@ -1603,7 +1615,7 @@ class PanelDnsResellerService
             if (!$resp['ok']) {
                 return [
                     'PanelDNS Sub-client ID' => htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8'),
-                    'PanelDNS Status'        => '<span style="color:#c00;">⚠ ' . htmlspecialchars($resp['error'] ?: 'Lookup failed', ENT_QUOTES, 'UTF-8') . '</span>',
+                    'PanelDNS Status'        => '<strong style="color:#b3261e;">' . htmlspecialchars(self::staffError($resp, $id), ENT_QUOTES, 'UTF-8') . '</strong>',
                 ];
             }
 
@@ -1628,7 +1640,8 @@ class PanelDnsResellerService
         $usage    = $summary['usage']      ?? [];
         $limits   = $summary['limits']     ?? [];
         $status   = $sub['status'] ?? 'unknown';
-        $colour   = $status === 'active' ? '#0a7' : ($status === 'suspended' ? '#c80' : '#888');
+        // ADMIN-TAB-01 (v1.10.0): at least 4.5:1 on white and on WHMCS's light grey rows.
+        $colour   = $status === 'active' ? '#0b6b4f' : ($status === 'suspended' ? '#8a4b00' : '#555');
 
         $moduleVersion = defined('PANELDNS_RESELLER_MODULE_VERSION')
             ? PANELDNS_RESELLER_MODULE_VERSION : 'unknown';
@@ -1647,7 +1660,7 @@ class PanelDnsResellerService
             return sprintf(
                 ' <span style="display:inline-block;width:80px;height:8px;background:#e5e7eb;border-radius:4px;vertical-align:middle;overflow:hidden;">'
                 . '<span style="display:block;height:100%%;width:%d%%;background:%s;border-radius:4px;"></span></span>'
-                . ' <span style="color:#6b7280;font-size:11px;">%d%%</span>',
+                . ' <span style="color:#555;">%d%%</span>',
                 $pct,
                 $pct >= 90 ? '#dc2626' : ($pct >= 75 ? '#f59e0b' : '#0891b2'),
                 $pct
@@ -1657,24 +1670,21 @@ class PanelDnsResellerService
 
 
         // The sub-client resource carries updated_at, not a sync time.
-        $updated = $sub['updated_at'] ?? null;
-        $updatedDisplay = $updated
-            ? htmlspecialchars((string) $updated, ENT_QUOTES, 'UTF-8')
-            : '<span style="color:#9ca3af;">—</span>';
+        $updated = PanelDnsResellerText::date(is_string($sub['updated_at'] ?? null) ? $sub['updated_at'] : null, false);
+        $updatedDisplay = $updated !== '' ? htmlspecialchars($updated, ENT_QUOTES, 'UTF-8') : 'Not known';
 
-        $zoneNames = '<span style="color:#9ca3af;">—</span>';
+        $zoneNames = 'None yet';
         $names = array_map(fn ($n) => htmlspecialchars($n, ENT_QUOTES, 'UTF-8'), (array) ($cached['zone_names'] ?? []));
         if ($names !== []) {
             $zoneNames = implode('<br>', $names);
             $more = (int) ($cached['zones_total'] ?? 0) - count($names);
             if ($more > 0) {
-                $zoneNames .= '<br><em style="color:#9ca3af;font-size:11px;">… and ' . $more . ' more</em>';
+                $zoneNames .= '<br><em style="color:#555;">… and ' . $more . ' more</em>';
             }
         }
 
         return [
-            'Module version'         => '<span style="color:#6b7280;font-variant-numeric:tabular-nums;">paneldnsreseller v'
-                . htmlspecialchars($moduleVersion, ENT_QUOTES, 'UTF-8') . '</span>',
+            'Module version'         => 'paneldnsreseller v' . htmlspecialchars($moduleVersion, ENT_QUOTES, 'UTF-8'),
             'PanelDNS Sub-client ID' => '<strong>' . htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8') . '</strong>',
             'Status'                 => sprintf(
                 '<span style="color:%s; font-weight:600; text-transform:capitalize;">%s</span>',
@@ -1696,6 +1706,19 @@ class PanelDnsResellerService
                 'UTF-8'
             ),
         ];
+    }
+
+    /** ADMIN-TAB-01 (v1.10.0): a failed lookup for staff, with what to do about it. */
+    private static function staffError(array $resp, int $subClientId): string
+    {
+        $status = (int) ($resp['status'] ?? 0);
+        return match (true) {
+            $status === 401, $status === 403 => self::STAFF_SCOPE_HELP,
+            $status === 404 => "PanelDNS has no sub-client {$subClientId} for this API token. Check the Dedicated IP field; if it is empty or wrong, run Create.",
+            $status === 429 => 'PanelDNS is busy. Open this page again in a minute.',
+            $status === 0, $status >= 500 => 'PanelDNS did not answer. Run Check Setup; the module log has the details.',
+            default => (string) ($resp['error'] ?? '') !== '' ? (string) $resp['error'] : 'The lookup failed. The module log has the details.',
+        };
     }
 
     /** The embedded DNS manager pages and form targets (customAction values). */
