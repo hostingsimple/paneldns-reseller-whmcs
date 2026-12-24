@@ -267,7 +267,8 @@ deleted the Panel Sync zones the server keeps.
   organisation on some versions. Send `zone_id` on every write, and compare the redirect's own
   first. Never show `verification`, `dns_target` or a raw 422 to a customer.
 - METRICS-01: a count that was not read in full is not reported, never 0, because it can be billed.
-  A tenant name that two services share is reported for neither.
+  Tenants are keyed by Username only, the field in `ListAccountsUniqueIdentifierField`; never by the
+  domain, which the customer types. A username that two services share is reported for neither.
 - STAFF-VIEW-01: `AdminServicesTabFields` runs on every view of the page, so nothing is loaded without
   the `paneldnsview` parameter. Read only.
 - RESYNC-01: Resync Status is `DriftSync::runOne()`, so it follows `decide()` like the cron.

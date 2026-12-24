@@ -79,9 +79,10 @@ final class MetricsTest extends TestCase
         $this->assertSame([], $this->api->calls);
     }
 
-    public function test_each_service_is_reported_by_domain_and_by_username(): void
+    public function test_each_service_is_reported_once_by_the_field_whmcs_matches(): void
     {
-        $this->assertSame(['one.test' => [3, 40], 11 => [3, 40], 'Two.test' => [0, 0], 12 => [0, 0]], self::read(self::provider()->usage()), 'a real 0 is a count');
+        $this->assertSame('username', paneldnsreseller_MetaData()['ListAccountsUniqueIdentifierField']);
+        $this->assertSame([11 => [3, 40], 12 => [0, 0]], self::read(self::provider()->usage()), 'a real 0 is a count');
         $this->assertCount(2, $this->api->calls);
         $this->assertSame(1, $this->pauses);
     }
@@ -100,8 +101,8 @@ final class MetricsTest extends TestCase
     public function test_a_count_that_was_not_read_is_not_reported_as_zero($usage, int $status = 200): void
     {
         $this->counts(11, $usage, $status);
-        $this->assertSame(['Two.test' => [0, 0], 12 => [0, 0]], self::read(self::provider()->usage()));
-        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('one.test')])[0]);
+        $this->assertSame([12 => [0, 0]], self::read(self::provider()->usage()));
+        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('11')])[0]);
     }
 
     public static function unread(): array
@@ -130,20 +131,30 @@ final class MetricsTest extends TestCase
         $this->assertCount(PanelDnsResellerService::USAGE_MAX_UNREACHABLE, $this->api->calls);
     }
 
-    public function test_a_domain_two_services_share_bills_neither_for_the_other(): void
+    public function test_a_username_two_services_share_bills_neither_for_the_other(): void
     {
-        $this->rows[1]['service_domain'] = 'ONE.test'; // the customer types this field
+        $this->rows[] = self::svc(3, '13', 'three.test', ['service_username' => 'Shop']);
+        $this->rows[] = self::svc(4, '14', 'four.test', ['service_username' => ' shop']);
+        $this->rows[] = self::svc(5, '15', 'five.test', ['service_username' => '']);
+        $this->assertSame([11 => [3, 40], 12 => [0, 0]], self::read(self::provider()->usage()));
+        $this->assertCount(2, $this->api->calls, 'nothing is asked for a service that cannot be reported');
+        foreach (['shop', ''] as $tenant) $this->assertSame([null, null], self::read([self::provider()->tenantUsage($tenant)])[0]);
+        $this->assertCount(2, $this->api->calls);
+    }
+
+    public function test_the_domain_the_customer_typed_is_never_used(): void
+    {
+        $this->rows[1]['service_domain'] = '11';
         $this->assertSame([11 => [3, 40], 12 => [0, 0]], self::read(self::provider()->usage()));
         $this->assertSame([null, null], self::read([self::provider()->tenantUsage('one.test')])[0]);
-        $this->assertSame([3, 40], self::read([self::provider()->tenantUsage('11')])[0]);
     }
 
     public function test_one_service_is_read_alone(): void
     {
-        $this->assertSame([3, 40], self::read([self::provider()->tenantUsage('One.Test')])[0]);
+        $this->rows[0]['service_username'] = 'One';
+        $this->assertSame([3, 40], self::read([self::provider()->tenantUsage('one')])[0]);
         $this->assertCount(1, $this->api->calls);
-        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('other.test')])[0]);
-        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('')])[0]);
+        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('other')])[0]);
         $this->assertCount(1, $this->api->calls);
     }
 
@@ -151,7 +162,7 @@ final class MetricsTest extends TestCase
     {
         Capsule::$handler = static function (): never { throw new \RuntimeException('SELECT secret'); };
         $this->assertSame([], self::provider()->usage());
-        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('one.test')])[0]);
+        $this->assertSame([null, null], self::read([self::provider()->tenantUsage('11')])[0]);
         $this->assertStringNotContainsString('secret', (string) json_encode($GLOBALS['__module_log']));
     }
 }

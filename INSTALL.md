@@ -546,14 +546,16 @@ reports the numbers. **Nothing is charged until you set a price.**
    listed there
 2. Switch on the ones you want and set their prices. WHMCS's page on
    [Usage Billing](https://docs.whmcs.com/9-1/products/configuration-options/usage-billing/) says
-   how, and when they are invoiced. A metric without a price is only counted
+   how, and when they are invoiced. A metric without a price should only be counted;
+   check that in step 3 before you use it for customers
 3. Try it with a test client first. On the service, **Metric Statistics** shows the numbers and
    **Refresh Now** reads them again; compare them with PanelDNS
 
 The WHMCS cron reads the numbers twice a day. At most 150 services per server are read in one run, 50 a minute;
 the next runs do the rest. A number that could not be read is left out, never reported as 0.
-WHMCS finds a service by its domain or username. If two services of this module on the same server have the
-same **Domain**, they are known only by their **Username**, which this module sets to the sub-client ID.
+WHMCS finds a service by its **Username**, which this module sets to the sub-client ID (the daily sync does
+it for older services). A service without a Username, or with the same one as another service of this module
+on the same server, is not reported.
 
 This is not the option **Report Counts as Disk/Bandwidth Usage**, which fills older WHMCS fields.
 

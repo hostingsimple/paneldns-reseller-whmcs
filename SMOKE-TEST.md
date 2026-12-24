@@ -87,7 +87,8 @@ If the email is missing: verify the template exists at
 1. Open the test product, **Module Settings** → ✅ **DNS Domains** and **DNS Records** are listed as metrics
 2. Switch both on without a price, and click **Refresh Now** under **Metric Statistics** on the test service
 3. ✅ Expected: the numbers of the admin service tab, and no charge
-4. Give two test services the same **Domain** and refresh → ✅ neither shows the numbers of the other
+4. Run the WHMCS cron → ✅ the same numbers, once per service, with the time of the run
+5. Give two test services the same **Username** and run the cron → ✅ neither gets a new number
 
 ---
 

@@ -42,9 +42,11 @@ final class PanelDnsResellerMetrics implements ProviderInterface
     }
 
     /**
-     * The counts of the services on this server. WHMCS does not say whether it finds a
-     * service by its domain or its username, so each is reported under both. A name two
-     * services share is left out: it could bill one customer for another's.
+     * The counts of the services on this server, by username: that is the field this module
+     * names in ListAccountsUniqueIdentifierField, "for use with Server Sync and Usage Metrics"
+     * (https://developers.whmcs.com/provisioning-modules/meta-data-params/). Never by domain,
+     * which the customer types. A username two services share is left out: it could bill one
+     * customer for another's.
      *
      * One API call per service, with the pace and the limits of UsageUpdate (USAGE-SRV-01):
      * with more services than fit in one run, the next runs do the rest.
@@ -55,7 +57,8 @@ final class PanelDnsResellerMetrics implements ProviderInterface
         try {
             $rows    = $this->services();
             $tenants = self::tenants($rows);
-            $batch   = PanelDnsResellerService::usageBatch(array_values($rows), PanelDnsResellerService::USAGE_MAX_PER_RUN, intdiv(time(), 43200));
+            // Nothing can be billed without a name, so do not ask for those.
+            $batch   = PanelDnsResellerService::usageBatch(array_values(array_intersect_key($rows, $tenants)), PanelDnsResellerService::USAGE_MAX_PER_RUN, intdiv(time(), 43200));
             if ($batch === []) return [];
             $api  = PanelDnsResellerService::apiFor($this->params);
             $down = 0;
@@ -68,7 +71,7 @@ final class PanelDnsResellerMetrics implements ProviderInterface
                     continue;
                 }
                 $down = 0;
-                foreach ($tenants[(int) $row->service_id] ?? [] as $tenant) $out[$tenant] = $this->withCounts($counts);
+                $out[$tenants[(int) $row->service_id]] = $this->withCounts($counts);
             }
         } catch (\Throwable $e) {
             $this->log($e); // what was read so far is right
@@ -81,9 +84,9 @@ final class PanelDnsResellerMetrics implements ProviderInterface
     {
         try {
             $rows  = $this->services();
-            $found = array_keys(array_filter(self::tenants($rows), static fn (array $names): bool => in_array(strtolower(trim((string) $tenant)), array_map('strtolower', $names), true)));
-            if (count($found) === 1) {
-                [$counts] = self::counts(PanelDnsResellerService::apiFor($this->params), $rows[$found[0]]);
+            $found = is_scalar($tenant) ? array_search(strtolower(trim((string) $tenant)), array_map('strtolower', self::tenants($rows)), true) : false;
+            if ($found !== false) {
+                [$counts] = self::counts(PanelDnsResellerService::apiFor($this->params), $rows[$found]);
                 if ($counts !== null) return $this->withCounts($counts);
             }
         } catch (\Throwable $e) {
@@ -102,7 +105,7 @@ final class PanelDnsResellerMetrics implements ProviderInterface
             ->where('tblhosting.server', $serverId)
             ->whereIn('tblproducts.servertype', PanelDnsResellerHooks::SERVERTYPES)
             ->whereIn('tblhosting.domainstatus', ['Active', 'Suspended'])
-            ->select(['tblhosting.id as service_id', 'tblhosting.dedicatedip as paneldns_id', 'tblhosting.domain as service_domain', 'tblhosting.username as service_username'])
+            ->select(['tblhosting.id as service_id', 'tblhosting.dedicatedip as paneldns_id', 'tblhosting.username as service_username'])
             ->orderBy('tblhosting.id', 'asc')
             ->get()
             ->all();
@@ -114,26 +117,16 @@ final class PanelDnsResellerMetrics implements ProviderInterface
     }
 
     /**
-     * The names each service is known by, without those of more than one service.
+     * The username of each service, without empty ones and those of more than one service.
      *
      * @param array<int, object> $rows
-     * @return array<int, list<string>>
+     * @return array<int, string>
      */
     private static function tenants(array $rows): array
     {
-        $names = $seen = [];
-        foreach ($rows as $id => $row) {
-            foreach ([$row->service_domain ?? '', $row->service_username ?? ''] as $name) {
-                $name = trim((string) $name);
-                if ($name === '' || in_array($name, $names[$id] ?? [], true)) continue;
-                $names[$id][] = $name;
-                $seen[strtolower($name)][$id] = true;
-            }
-        }
-        foreach ($names as $id => $list) {
-            $names[$id] = array_values(array_filter($list, static fn (string $n): bool => count($seen[strtolower($n)]) === 1));
-        }
-        return $names;
+        $names = array_filter(array_map(static fn (object $row): string => trim((string) ($row->service_username ?? '')), $rows), static fn (string $n): bool => $n !== '');
+        $times = array_count_values(array_map('strtolower', $names));
+        return array_filter($names, static fn (string $n): bool => $times[strtolower($n)] === 1);
     }
 
     /** @return array{0:?array{domains:int, records:int}, 1:int} null unless both were read */
