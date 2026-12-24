@@ -98,6 +98,10 @@ final class CustomerTextTest extends TestCase
             'add'               => ['zone-create', [], 'Active', 'Add a domain'],
             'import'            => ['zone-import', ['zone' => '9'], 'Active', 'Import records'],
             'choose for import' => ['zone-import', [], 'Active', 'Which domain'],
+            'copy records'      => ['scan', ['zone' => '9'], 'Active', 'We cannot find every record'],
+            'email'             => ['email', ['zone' => '9'], 'Active', 'Choose your email service'],
+            'google'            => ['email', ['zone' => '9', 'dnsmail' => 'google'], 'Active', 'smtp.google.com'],
+            'nameservers'       => ['nameservers', ['zone' => '9'], 'Active', 'Does your domain point here yet?'],
             'delete a domain'   => ['zone-delete', ['zone' => '9'], 'Active', 'Delete example.com?'],
             'delete a record'   => ['record-delete', ['zone' => '9', 'record' => '5'], 'Active', 'Delete this A record?'],
             'control panel'     => ['sso', [], 'Active', 'Opening your DNS control panel'],
@@ -117,6 +121,7 @@ final class CustomerTextTest extends TestCase
 
     public function test_no_customer_string_in_the_code_names_panel_dns(): void
     {
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, (string) json_encode([PanelDnsResellerRecord::GUIDED, PanelDnsResellerEmailSetup::SERVICES]));
         foreach ((new \ReflectionClass(PanelDnsResellerText::class))->getConstants() as $name => $value) {
             if ($name === 'JARGON') continue; // the list of words to keep out
             $this->assertDoesNotMatchRegularExpression(self::BRAND, (string) json_encode($name === 'MESSAGES' ? array_values($value) : $value), $name);
@@ -129,8 +134,11 @@ final class CustomerTextTest extends TestCase
         }
 
         // Every sentence passed to flash()/withFlash()/an exception in the DNS pages.
-        $src = (string) file_get_contents(self::MODULE . 'lib/EmbeddedDnsManager.php');
-        preg_match_all('/(?:->flash\(|withFlash\(|InvalidArgumentException\()(.*?);/s', $src, $m);
+        $src = '';
+        foreach (['EmbeddedDnsManager', 'PanelDnsResellerSetupPages', 'PanelDnsResellerRecord', 'PanelDnsResellerEmailSetup'] as $file) {
+            $src .= (string) file_get_contents(self::MODULE . "lib/{$file}.php");
+        }
+        preg_match_all('/(?:->flash\(|withFlash\(|InvalidArgumentException\(|return \$no\(|\[\'problems\'\]\[\] = )(.*?);/s', $src, $m);
         $this->assertGreaterThan(30, count($m[1]));
         foreach ($m[1] as $call) {
             preg_match_all('/\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)"/s', $call, $strings);

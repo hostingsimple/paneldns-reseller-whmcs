@@ -4,7 +4,7 @@
  * Renders the module's client templates in tests. WHMCS ships Smarty; this repo does not,
  * so this covers the Smarty the templates use and nothing else: comments, {if}/{elseif}/
  * {else}, {foreach $a as $b}/{foreach $a as $k => $b}, {$a.b}, {$a[$b.c]}, {$a.$b}, the
- * modifiers escape, @count, json_encode and substr, isset() and nofilter. Any other tag
+ * modifiers escape, escape:'url', @count, json_encode and substr, isset() and nofilter. Any other tag
  * throws, so a template cannot use something the tests did not render.
  *
  * Like WHMCS it does not escape by itself.
@@ -68,7 +68,7 @@ final class MiniSmarty
             foreach ($mods as $mod) {
                 $args = explode(':', $mod);
                 $out  = match ($args[0]) {
-                    'escape'      => "htmlspecialchars((string) ({$out} ?? ''), ENT_QUOTES, 'UTF-8')",
+                    'escape'      => ($args[1] ?? '') === "'url'" ? "rawurlencode((string) ({$out} ?? ''))" : "htmlspecialchars((string) ({$out} ?? ''), ENT_QUOTES, 'UTF-8')",
                     '@count'      => "count({$out} ?? [])",
                     'json_encode' => "json_encode({$out} ?? null)",
                     'substr'      => "substr((string) {$out}, {$args[1]}, {$args[2]})",

@@ -106,7 +106,8 @@ final class EmbeddedDnsManagerTest extends TestCase
         return FakeApi::json(200, ['ok' => true, 'data' => $rows, 'meta' => ['page' => $page, 'per_page' => 50, 'total' => $total]]);
     }
 
-    public function test_zone_list_shows_every_zone_not_just_the_first_50(): void
+    /** SEARCH-01 (v1.10.0): 50 on a page, and a second page instead of one long list. */
+    public function test_zone_list_reaches_every_zone_not_just_the_first_50(): void
     {
         self::startSession();
         $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -115,10 +116,17 @@ final class EmbeddedDnsManagerTest extends TestCase
         $out = (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500]))->handle('zones');
 
         $this->assertSame('templates/client/zones-list', $out['templatefile']);
-        $this->assertCount(73, $out['vars']['zones']);
+        $this->assertCount(50, $out['vars']['zones']);
         $this->assertSame(73, $out['vars']['zones_total']);
-        $this->assertFalse($out['vars']['zones_truncated']);
+        $this->assertSame(['page' => 1, 'pages' => 2, 'prev' => 0, 'next' => 2], $out['vars']['pager']);
         $this->assertSame('42', $api->calls[0]['query']['sub_client_id']);
+
+        $_GET = ['dnspage' => '2'];
+        $out  = (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500]))->handle('zones');
+        $_GET = [];
+        $this->assertCount(23, $out['vars']['zones']);
+        $this->assertSame('z73.test', end($out['vars']['zones'])['name']);
+        $this->assertSame(['page' => 2, 'pages' => 2, 'prev' => 1, 'next' => 0], $out['vars']['pager']);
     }
 
     public function test_import_posts_zone_file_and_returns_to_the_records_page(): void

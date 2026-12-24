@@ -101,3 +101,4 @@ require_once $libDir . '/PanelDnsResellerMigration.php';
 require __DIR__ . '/Support/FakeApi.php';
 require __DIR__ . '/Support/MiniSmarty.php'; // the client templates
 require __DIR__ . '/Support/WhmcsLocalApi.php';
+require __DIR__ . '/Support/DnsPageCase.php';

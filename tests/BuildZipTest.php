@@ -88,6 +88,8 @@ final class BuildZipTest extends TestCase
             'lib/PanelDnsApi.php', 'lib/LicenceCheck.php', 'lib/DriftSync.php', 'lib/WelcomeMail.php',
             'lib/PanelDnsResellerService.php', 'lib/PanelDnsResellerHooks.php', 'lib/PanelDnsResellerMigration.php',
             'lib/EmbeddedDnsManager.php', 'lib/PanelDnsResellerModule.php', 'templates/client/overview.tpl', 'templates/client/zone-import.tpl',
+            'lib/PanelDnsResellerRecord.php', 'lib/PanelDnsResellerLookup.php', 'lib/PanelDnsResellerEmailSetup.php', 'lib/PanelDnsResellerSetupPages.php',
+            'templates/client/zone-scan.tpl', 'templates/client/email-setup.tpl', 'templates/client/nameservers.tpl',
         ] as $required) {
             $this->assertContains('modules/servers/paneldnsreseller/' . $required, $names);
         }
@@ -148,7 +150,8 @@ foreach (['MetaData', 'ConfigOptions', 'CreateAccount', 'SuspendAccount', 'Unsus
     if (!function_exists('paneldnsreseller_' . $f)) { fwrite(STDERR, "missing paneldnsreseller_{$f}\n"); exit(3); }
 }
 foreach (['PanelDnsResellerApi', 'PanelDnsResellerLicenceCheck', 'PanelDnsResellerWelcomeMail', 'PanelDnsResellerDriftSync',
-          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager', 'PanelDnsResellerText'] as $c) {
+          'PanelDnsResellerService', 'PanelDnsResellerHooks', 'PanelDnsResellerMigration', 'PanelDnsEmbeddedDnsManager', 'PanelDnsResellerText',
+          'PanelDnsResellerRecord', 'PanelDnsResellerLookup', 'PanelDnsResellerEmailSetup'] as $c) {
     if (!class_exists($c, false)) { fwrite(STDERR, "missing class {$c}\n"); exit(4); }
 }
 if (!method_exists('PanelDnsResellerApi', 'getLegalVersion')) { fwrite(STDERR, "no getLegalVersion\n"); exit(5); }

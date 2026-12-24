@@ -21,10 +21,22 @@
   var help = root.querySelector('#dnsm-type-help');
   var example = root.querySelector('#dnsm-example');
   var priority = root.querySelector('#dnsm-priority-field');
+  var value = root.querySelector('#dnsm-value-field');
+  var sets = root.querySelectorAll('[data-dnsm-parts]');
   function update() {
     var chosen = type.options[type.selectedIndex];
     help.textContent = chosen.getAttribute('data-help');
     example.textContent = chosen.getAttribute('data-example');
+    root.querySelector('#dnsm-value-label').textContent = chosen.getAttribute('data-label');
+    root.querySelector('#dnsm-name-example').textContent = chosen.getAttribute('data-name');
+    // SRV, CAA, TLSA and SSHFP have fields of their own instead of one value.
+    var parts = false;
+    sets.forEach(function (set) {
+      var on = set.getAttribute('data-dnsm-parts') === chosen.value;
+      set.hidden = set.disabled = !on;
+      parts = parts || on;
+    });
+    value.hidden = value.querySelector('input').disabled = parts;
     var needed = chosen.value === 'MX' || chosen.value === 'SRV';
     priority.hidden = !needed;
     priority.querySelector('input').required = needed;

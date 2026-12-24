@@ -37,6 +37,7 @@
         {/if}
 
         <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=do-zone-import#dns-manager">
+            <input type="hidden" name="enc" value="&amp;&quot;">
             <input type="hidden" name="csrf" value="{$csrf|escape}">
             {if isset($token)}<input type="hidden" name="token" value="{$token|escape}">{/if}
             <input type="hidden" name="zone_id" value="{$chosen.id|escape}">

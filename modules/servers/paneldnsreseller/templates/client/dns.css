@@ -13,6 +13,7 @@
 .dnsm-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .dnsm-head h2 { margin: 0; }
 .dnsm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dnsm form + .alert, .dnsm form + p, .dnsm [role=status] + form { margin-top: 16px; }
 .dnsm-section { border-top: 1px solid rgba(128, 128, 128, .35); padding-top: 20px; margin-top: 28px; }
 .dnsm-mono { font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
 .dnsm-list { list-style: none; margin: 0; padding: 0; }
@@ -22,6 +23,15 @@
 .dnsm-ns li { padding: 3px 0; user-select: all; }
 .dnsm-ds { padding: 10px 12px; margin: 8px 0; border: 1px solid rgba(128, 128, 128, .45); border-radius: 4px; user-select: all; }
 .dnsm-fields { display: grid; gap: 16px; margin-bottom: 16px; }
+.dnsm-parts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); margin-bottom: 8px; }
+.dnsm fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dnsm legend { font-size: 1rem; font-weight: 600; margin: 0 0 8px; padding: 0; border: 0; width: auto; }
+.dnsm-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 16px !important; }
+.dnsm-search-text { flex: 1 1 220px; max-width: 420px; }
+.dnsm-pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+.dnsm-steps { padding-left: 22px; margin: 12px 0; }
+.dnsm-steps li { padding: 3px 0; }
+.dnsm .dnsm-tick { width: 22px; height: 22px; margin: 0; }
 .dnsm details { margin: 0 0 16px; }
 .dnsm summary { cursor: pointer; display: list-item; padding: 6px 0; font-weight: 600; }
 .dnsm .form-control { max-width: 100%; }

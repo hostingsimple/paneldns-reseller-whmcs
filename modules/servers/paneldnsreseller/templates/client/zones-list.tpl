@@ -35,8 +35,25 @@
             <div class="alert alert-info">You've used all {$zones_limit|escape} domains in your plan. {if isset($packagesupgrade) && $packagesupgrade}<a class="alert-link" href="upgrade.php?type=package&amp;id={$service_id|escape}">Upgrade to add more</a>.{else}Contact us if you need more.{/if}</div>
         {/if}
 
+        {* SEARCH-01: a plain GET form, so it works without JavaScript. *}
+        {if $show_search}
+            <form method="get" action="clientarea.php#dns-manager" role="search" class="dnsm-search">
+                <input type="hidden" name="action" value="productdetails">
+                <input type="hidden" name="id" value="{$service_id|escape}">
+                <input type="hidden" name="customAction" value="zones">
+                <div class="dnsm-search-text">
+                    <label for="dnsm-q">Find a domain</label>
+                    <input type="search" class="form-control" id="dnsm-q" name="dnsq" value="{$dns_search|escape}" maxlength="100" autocapitalize="none" spellcheck="false">
+                </div>
+                <button type="submit" class="btn btn-default">Search</button>
+            </form>
+            {if $dns_search}
+                <p role="status">{if $zones_total == 1}1 domain found.{else}{$zones_total|escape} domains found.{/if} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">Show all</a></p>
+            {/if}
+        {/if}
+
         {if $zones|@count == 0}
-            <p>No domains here yet. Add one to control where its website and email point.</p>
+            <p>{if $dns_search}Check the spelling, or search for a part of the name.{elseif $pager.page > 1}There are no domains on this page.{else}No domains here yet. Add one to control where its website and email point.{/if}</p>
         {else}
             <table class="table" role="table" aria-label="Your domains">
                 <thead role="rowgroup">
@@ -71,10 +88,13 @@
                 {/foreach}
                 </tbody>
             </table>
-            {if $zones_truncated}
-                <p>Showing the first {$zones|@count} of {$zones_total|escape} domains.
-                    <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=sso">Open the DNS control panel</a> to see them all.</p>
-            {/if}
+        {/if}
+        {if $pager.pages > 1}
+            <nav class="dnsm-pager" aria-label="Pages of domains">
+                {if $pager.prev}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.prev|escape}#dns-manager">Previous</a>{/if}
+                <span>Page {$pager.page|escape} of {$pager.pages|escape}</span>
+                {if $pager.next}<a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones&amp;dnsq={$dns_search|escape:'url'}&amp;dnspage={$pager.next|escape}#dns-manager">Next</a>{/if}
+            </nav>
         {/if}
 
         {if !$at_limit && $available|@count > 0}

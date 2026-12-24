@@ -1732,6 +1732,8 @@ class PanelDnsResellerService
         'do-dnssec-toggle',
         // v1.10.0: the pages that ask before deleting, and the link from the domain page.
         'zone-delete', 'record-delete', 'domain',
+        // SCAN-01, EMAIL-SETUP-01, NS-CHANGE-01
+        'scan', 'do-scan', 'do-scan-add', 'email', 'do-email', 'nameservers', 'do-ns-check', 'do-nameservers',
     ];
 
     /**
@@ -1778,6 +1780,25 @@ class PanelDnsResellerService
      */
     public static function userMayManage(array $params): bool
     {
+        return self::userHolds($params, self::MANAGE_PERMISSION);
+    }
+
+    /**
+     * NS-CHANGE-01 (v1.10.0): the WHMCS permission for changing a domain. GetPermissionsList
+     * (https://developers.whmcs.com/api-reference/getpermissionslist/) has two for domains:
+     * `domains` (see them) and `managedomains`.
+     */
+    const NAMESERVER_PERMISSION = 'managedomains';
+
+    /** NS-CHANGE-01: may the signed-in user change a domain's nameservers? Fails closed. */
+    public static function userMayChangeNameservers(array $params): bool
+    {
+        return self::userHolds($params, self::NAMESERVER_PERMISSION);
+    }
+
+    /** The signed-in user owns this client account, or holds $permission on it. */
+    private static function userHolds(array $params, string $permission): bool
+    {
         $clientId = (int) ($params['userid'] ?? 0);
         if ($clientId <= 0 || !class_exists('\\WHMCS\\Authentication\\CurrentUser')) {
             return false;
@@ -1796,10 +1817,10 @@ class PanelDnsResellerService
             if (!is_array($resp) || ($resp['result'] ?? '') !== 'success') {
                 return false;
             }
-            return in_array(self::MANAGE_PERMISSION, self::permissionNames($resp['permissions'] ?? null), true);
+            return in_array($permission, self::permissionNames($resp['permissions'] ?? null), true);
         } catch (\Throwable $e) {
             if (function_exists('logModuleCall')) {
-                logModuleCall(self::MODULE, 'error:userMayManage', ['client_id' => $clientId], get_class($e), '');
+                logModuleCall(self::MODULE, 'error:userMayManage', ['client_id' => $clientId, 'permission' => $permission], get_class($e), '');
             }
             return false;
         }

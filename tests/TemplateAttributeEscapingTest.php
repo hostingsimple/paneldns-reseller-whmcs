@@ -32,18 +32,32 @@ final class TemplateAttributeEscapingTest extends TestCase
     {
         $h    = self::HOSTILE;
         $zone = ['id' => 9, 'name' => $h, 'live' => true, 'state' => ['label' => $h, 'help' => $h], 'last_checked' => $h];
-        $record = ['id' => $h, 'name' => $h, 'type' => $h, 'content' => $h, 'host' => $h, 'lock' => '', 'shows_priority' => true, 'priority' => $h];
-        $form = ['record_id' => 5, 'name' => $h, 'type' => 'A', 'type_fixed' => false, 'content' => $h, 'ttl' => $h, 'priority' => $h, 'needs_priority' => true];
+        $record = ['id' => $h, 'name' => $h, 'type' => $h, 'content' => $h, 'host' => $h, 'lock' => '', 'shows_priority' => true, 'priority' => $h, 'note' => $h];
+        $form = ['record_id' => 5, 'name' => $h, 'type' => 'A', 'type_fixed' => false, 'content' => $h, 'ttl' => $h, 'priority' => $h, 'note' => $h, 'raw' => $h, 'parts' => [], 'is_guided' => false];
+        $find = ['dns_search' => $h, 'show_search' => true, 'pager' => ['page' => 2, 'pages' => 3, 'prev' => 1, 'next' => 3]];
+        $field = ['name' => $h, 'label' => $h, 'help' => $h, 'value' => $h];
+        $look = $find + ['kind' => $h, 'kinds' => [$h], 'found' => 1, 'show_notes' => true, 'labels' => PanelDnsResellerText::VALUE_LABELS, 'names' => PanelDnsResellerText::NAME_EXAMPLES,
+            'ns_check' => null, 'guided' => [['type' => $h, 'on' => true, 'raw' => $h, 'example' => $h, 'fields' => [$field + ['options' => []], $field + ['options' => [['value' => $h, 'label' => $h, 'selected' => true]]]]]]];
         $page = ['service_id' => 500, 'flash' => ['type' => 'error', 'msg' => $h], 'csrf' => $h, 'token' => $h, 'ui_css' => '', 'ui_js' => ''];
         $limits = ['zones_total' => 1, 'zones_limit' => 5, 'at_limit' => false, 'available' => [$h]];
         return [
-            'zones-list'    => ['zones-list', $page + $limits + ['zones' => [$zone], 'zones_truncated' => true, 'error' => null]],
-            'zone-records'  => ['zone-records', $page + [
+            'zones-list'    => ['zones-list', $page + $limits + $find + ['zones' => [$zone], 'error' => null]],
+            'zone-scan'     => ['zone-scan', $page + ['zone' => $zone, 'zone_live' => true, 'can_look' => true, 'scanned' => true, 'complete' => false, 'answered' => true, 'ready' => 1,
+                'rows' => [['id' => $h, 'state' => 'new', 'why' => $h] + $record, ['id' => $h, 'state' => 'no', 'why' => $h, 'type' => 'MX'] + $record]]],
+            'email-setup'   => ['email-setup', $page + ['zone' => $zone, 'mail_services' => [$h => $h], 'mail' => $h, 'label' => $h, 'mx' => $h, 'error' => $h, 'plan' => [
+                'changes' => [['do' => 'change', 'id' => 5, 'name' => $h, 'type' => 'MX', 'content' => $h, 'priority' => $h, 'old' => $h]],
+                'already' => [$h], 'problems' => [$h], 'replaces' => true, 'hash' => $h,
+            ]]],
+            'nameservers'   => ['nameservers', $page + ['zone' => $zone, 'zone_live' => true, 'new_ns' => [$h], 'old_ns' => [$h], 'can' => true, 'why' => $h, 'is_set' => false,
+                'plan' => $h, 'is_empty' => true, 'can_look' => true, 'check' => ['state' => 'elsewhere', 'seen' => [$h], 'when' => $h]]],
+            'by hand'       => ['nameservers', $page + ['zone' => $zone, 'zone_live' => true, 'new_ns' => [$h], 'old_ns' => [], 'can' => false, 'why' => $h, 'is_set' => false,
+                'plan' => $h, 'is_empty' => false, 'can_look' => false, 'check' => null]],
+            'zone-records'  => ['zone-records', $page + $look + [
                 'zone' => $zone, 'zone_live' => true, 'records' => [$record, ['lock' => $h] + $record], 'records_total' => 2, 'records_limit' => 100,
                 'error' => null, 'form' => $form, 'types' => PanelDnsResellerText::RECORD_TYPES, 'examples' => PanelDnsResellerText::RECORD_EXAMPLES,
                 'nameservers' => [$h], 'dnssec' => ['enabled' => true, 'ds_records' => [$h], 'last_synced' => $h, 'disable_pending' => false],
             ]],
-            'a kept type'   => ['zone-records', $page + [
+            'a kept type'   => ['zone-records', $page + $look + [
                 'zone' => $zone, 'zone_live' => true, 'records' => [], 'records_total' => 0, 'records_limit' => 0, 'error' => $h,
                 'form' => ['type' => $h, 'type_fixed' => true] + $form, 'types' => [], 'examples' => [], 'nameservers' => [], 'dnssec' => null,
             ]],
@@ -97,6 +111,13 @@ final class TemplateAttributeEscapingTest extends TestCase
         foreach (glob(self::DIR . '*.tpl') as $path) {
             preg_match_all('/<form\b.*?<\/form>/s', self::source(basename($path)), $forms);
             foreach ($forms[0] as $form) {
+                // SEARCH-01 (v1.10.0): a search or a preview changes nothing. It is a GET to a
+                // page, never to a do-* action (those answer to POST only).
+                if (str_starts_with($form, '<form method="get" action="clientarea.php#dns-manager"')) {
+                    $this->assertMatchesRegularExpression('/name="customAction" value="(zones|records|email)"/', $form);
+                    $this->assertStringNotContainsString('$csrf', $form, 'the code never goes into an address');
+                    continue;
+                }
                 $this->assertStringStartsWith('<form method="post"', $form, basename($path));
                 $this->assertStringContainsString('name="csrf" value="{$csrf|escape}"', $form, basename($path));
             }
