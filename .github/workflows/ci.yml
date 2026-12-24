@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request or branch cancels the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, dom, json, mbstring, zip
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run tests
+        run: vendor/bin/phpunit --no-progress
+
+  lint:
+    name: PHP syntax (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported version and the newest.
+        php: ['8.2', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: php -l on every PHP file
+        run: git ls-files -z '*.php' | xargs -0 -n1 -P4 php -l
+
+  build:
+    name: Release ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: '8.2'
+          extensions: mbstring, zip
+          coverage: none
+
+      - name: Build
+        run: php build.php
+
+      - name: Check the version, the file name and the contents
+        run: |
+          set -euo pipefail
+          module=modules/servers/paneldnsreseller
+          version=$(sed -nE "s/.*const VERSION *= *'([^']+)'.*/\1/p" "$module/lib/PanelDnsResellerModule.php")
+          changelog=$(sed -nE 's/^## \[([0-9][^]]*)\].*/\1/p' CHANGELOG.md | head -n1)
+          echo "module $version, changelog $changelog"
+          test -n "$version"
+          test "$version" = "$changelog"
+
+          zip="dist/paneldns-reseller-whmcs-$version.zip"
+          test "$(ls dist)" = "$(basename "$zip")"
+          unzip -tq "$zip"
+          unzip -Z1 "$zip" | sort > /tmp/files
+
+          # Every tracked file of the module, and the copies of shared/ that build.php makes.
+          { git ls-files modules; for f in shared/*.php; do echo "$module/lib/$(basename "$f")"; done; } | sort -u > /tmp/expected
+          diff /tmp/expected /tmp/files
+
+          mkdir /tmp/module
+          unzip -q "$zip" -d /tmp/module
+          find /tmp/module -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
