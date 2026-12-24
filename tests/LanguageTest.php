@@ -75,8 +75,9 @@ final class LanguageTest extends TestCase
             'english' => '<?php return ["a" => "One"];',
             'spanish' => '<?php return [',
             'french'  => '<?php return "no";',
+            'german'  => '<?php return ["a" => "Eins"];',
         ]);
-        foreach (['spanish', 'french', 'klingon', '', '../english', 'english.php', "spanish\n"] as $name) {
+        foreach (['spanish', 'french', 'klingon', '', '../english', './german', 'english.php', "spanish\n"] as $name) {
             PanelDnsResellerLang::set($name);
             $this->assertSame('One', PanelDnsResellerLang::t('a'), $name);
             $this->assertTrue(PanelDnsResellerLang::isEnglish(), $name);
@@ -143,6 +144,70 @@ final class LanguageTest extends TestCase
         $this->assertSame('Abrir', paneldnsreseller_MetaData()['ServiceSingleSignOnLabel']);
         PanelDnsResellerLang::reset();
         $this->assertSame('Aun no', PanelDnsResellerService::clientSso($params)['errorMsg']);
+    }
+
+    // ── The translations ───────────────────────────────────────────────────────
+
+    private const LANGUAGES = ['spanish' => 'es', 'french' => 'fr', 'german' => 'de', 'portuguese-pt' => 'pt', 'chinese-cn' => 'zh-Hans', 'chinese' => 'zh-Hant'];
+
+    public function test_there_is_a_file_for_each_language_and_no_other(): void
+    {
+        $files = array_map(static fn (string $p): string => basename($p, '.php'), glob(self::MODULE . 'lang/*.php'));
+        sort($files);
+        $expected = array_merge(['english'], array_keys(self::LANGUAGES));
+        sort($expected);
+        $this->assertSame($expected, $files);
+    }
+
+    /** @dataProvider languageProvider */
+    public function test_a_translation_has_the_keys_and_the_places_of_english(string $language, string $tag): void
+    {
+        $english = self::texts('english');
+        $texts   = self::texts($language);
+        $this->assertSame(array_keys($english), array_keys($texts), 'the same keys, in the same order');
+        $this->assertSame($tag, $texts['html_lang']);
+        $places = static function (string $t): array {
+            preg_match_all('/:[a-z]+/', (string) preg_replace('/https?:|mailto:/', '', $t), $m);
+            sort($m[0]);
+            return $m[0];
+        };
+        foreach ($english as $key => $text) {
+            $this->assertNotSame('', trim($texts[$key], " \t\n"), $key);
+            $this->assertSame($places($text), $places($texts[$key]), $key);
+            if (substr_count($text, ' ') >= 2) $this->assertNotSame($text, $texts[$key], "{$key} is not translated");
+            // What a customer copies stays as it is.
+            foreach (['example.com', 'mail.protection.outlook.com', 'mx.microsoft', 'letsencrypt.org', '203.0.113.10', '2001:db8::10', 'Perform Single Sign-On', '65535', 'https://www.example.net/shop'] as $same) {
+                $this->assertSame(substr_count($text, $same), substr_count($texts[$key], $same), "{$key}: {$same}");
+            }
+        }
+        $this->assertStringNotContainsString('PanelDNS', implode(' ', $texts));
+        $this->assertStringNotContainsString('<', implode(' ', $texts), 'plain text');
+        $this->assertStringContainsString('Machine translated', (string) file_get_contents(self::MODULE . "lang/{$language}.php"));
+    }
+
+    /** @dataProvider languageProvider */
+    public function test_the_pages_are_shown_in_that_language(string $language, string $tag): void
+    {
+        $texts = self::texts($language);
+        $html  = CustomerTextTest::render('zones', [], 'Active', $language);
+        $this->assertStringContainsString('lang="' . $tag . '"', $html);
+        $this->assertStringContainsString(htmlspecialchars($texts['your_domains'], ENT_QUOTES), $html);
+        $this->assertStringNotContainsString('Your domains', $html);
+    }
+
+    public static function languageProvider(): array
+    {
+        return array_map(static fn (string $l, string $t): array => [$l, $t], array_keys(self::LANGUAGES), self::LANGUAGES);
+    }
+
+    public function test_other_names_of_a_language_use_its_file(): void
+    {
+        foreach (['portuguese-br' => 'pt', 'Portuguese' => 'pt', 'chinese-tw' => 'zh-Hant', 'chinese-traditional' => 'zh-Hant', 'chinese-simplified' => 'zh-Hans', 'dutch' => 'en'] as $name => $tag) {
+            PanelDnsResellerLang::set($name);
+            $this->assertSame($tag, PanelDnsResellerLang::t('html_lang'), $name);
+        }
+        PanelDnsResellerLang::set('german');
+        $this->assertSame('1.234.567', PanelDnsResellerLang::number(1234567));
     }
 
     // ── Nothing written in the code ────────────────────────────────────────────
