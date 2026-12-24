@@ -201,7 +201,10 @@ final class EmbeddedDnsManagerTest extends TestCase
         $this->assertCount(1, $api->callsTo('PATCH', '/api/v1/zones/9/records/5'));
         // zone (1) + PATCH (1) + records (1) + dnssec (1) + nameservers (1) = 5, was 7; and
         // since v1.10.0 the customer's limits (1, cached for a minute) for "11 of 100".
-        $this->assertCount(6, $api->calls);
+        // And once an hour or a quarter of an hour (cached; this test has no cache): does this
+        // PanelDNS have a history and redirects, and the certificates and lookups of the zone.
+        $this->assertCount(10, $api->calls);
+        $this->assertCount(1, $api->callsTo('GET', '/api/v1/zones/9'), 'the zone is read once');
         $this->assertCount(1, $api->callsTo('GET', '/api/v1/sub-clients/42/summary'));
     }
 

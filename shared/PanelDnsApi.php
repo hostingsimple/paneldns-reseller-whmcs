@@ -183,6 +183,45 @@ class PanelDnsResellerApi
     }
 
     /**
+     * ON-BEHALF-01 (v1.10.0): a change of DNS records that the signed-in customer asked for.
+     * PanelDNS notes the header with the change, so its history calls it the customer's own
+     * ("You") and not the reseller's. It is a label only and gives no rights. A PanelDNS that
+     * does not know it ignores it.
+     */
+    public const ON_BEHALF_HEADER = 'X-PanelDNS-On-Behalf-Of: sub-client';
+
+    private bool $onBehalf = false;
+
+    /** @param array|null $body null = no body, as for DELETE */
+    public function customerWrite(string $method, string $path, ?array $body = null): array
+    {
+        $this->onBehalf = true;
+        try {
+            return $this->request(strtoupper($method), $this->baseUrl . $path, $body);
+        } finally {
+            $this->onBehalf = false;
+        }
+    }
+
+    /** The fixed code in `reason` of a refusal, '' when there is none. */
+    public static function reason(array $resp): string
+    {
+        $body = is_string($resp['raw_body'] ?? null) ? json_decode($resp['raw_body'], true) : null;
+        $code = is_array($body) ? ($body['reason'] ?? '') : '';
+        return is_string($code) && preg_match('/^[a-z0-9_]{1,64}\z/', $code) === 1 ? $code : '';
+    }
+
+    /**
+     * QUEUE-FULL-01 (v1.10.0): PanelDNS also answers 429 when too many changes of a zone are
+     * waiting for approval. That is not a rate limit: there is no Retry-After, and waiting a
+     * minute does not help.
+     */
+    public static function isQueueFull(array $resp): bool
+    {
+        return (int) ($resp['status'] ?? 0) === 429 && stripos((string) ($resp['error'] ?? ''), 'pending changes') !== false;
+    }
+
+    /**
      * PAGING-01: fetch every page of a paginated list endpoint by following `meta`.
      *
      * PanelDNS pages /api/v1/sub-clients and /api/v1/zones at a FIXED 50 per page and
@@ -320,9 +359,13 @@ class PanelDnsResellerApi
     public function patchSubClient(int $id, array $d): array { return $this->patch("/api/v1/sub-clients/{$id}", $d); }
     public function deleteSubClient(int $id): array     { return $this->delete("/api/v1/sub-clients/{$id}"); }
     public function subClientSummary(int $id): array    { return $this->get("/api/v1/sub-clients/{$id}/summary"); }
-    public function mintSubClientSsoToken(int $id): array
+    /**
+     * @param int|null $zoneId ZONE-LINK-01 (v1.10.0): the link opens this zone. PanelDNS refuses
+     *   a zone of another sub-client; one that does not know the field opens the zone list.
+     */
+    public function mintSubClientSsoToken(int $id, ?int $zoneId = null): array
     {
-        return $this->post("/api/v1/sub-clients/{$id}/sso-token");
+        return $this->post("/api/v1/sub-clients/{$id}/sso-token", $zoneId !== null ? ['zone_id' => $zoneId] : []);
     }
 
     /**
@@ -531,12 +574,14 @@ class PanelDnsResellerApi
         }
 
         $retryAfter = null;
-        if ($status === 429) {
-            $retryAfter = self::retryAfterSeconds($res['headers']['retry-after'] ?? null);
+        $decoded = json_decode(is_string($raw) && $raw !== '' ? $raw : 'null', true);
+        $header  = $res['headers']['retry-after'] ?? null;
+        // QUEUE-FULL-01: a full approval queue must not hold up the other calls.
+        if ($status === 429 && ($header !== null || !self::isQueueFull(['status' => 429, 'error' => self::parseError($decoded, 429)]))) {
+            $retryAfter = self::retryAfterSeconds($header);
             self::$blockedUntil[$identity] = time() + $retryAfter;
         }
 
-        $decoded = json_decode(is_string($raw) && $raw !== '' ? $raw : 'null', true);
         $ok = $status >= 200 && $status < 300 && is_array($decoded) && !empty($decoded['ok']);
 
         return [
@@ -570,11 +615,11 @@ class PanelDnsResellerApi
      */
     protected function requestHeaders(): array
     {
-        return [
+        return array_merge([
             'Accept: application/json',
             'Authorization: Bearer ' . $this->apiKey,
             'User-Agent: ' . self::userAgent(),
-        ];
+        ], $this->onBehalf ? [self::ON_BEHALF_HEADER] : []);
     }
 
     /**

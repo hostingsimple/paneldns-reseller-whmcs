@@ -43,7 +43,17 @@
             </ol>
         {/if}
     {/if}
-    {if $zone_live}<p><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=email&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.email_link|escape}</a></p>{/if}
+    <ul class="dnsm-links">
+        {if $zone_live}<li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=email&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.email_link|escape}</a></li>{/if}
+        {* Only what this PanelDNS and the reseller's plan have. *}
+        {if $has_redirects}<li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=redirects&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.redirects|escape}</a></li>{/if}
+        {if $has_history}<li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=history&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.history|escape}</a></li>{/if}
+        <li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=portal&amp;zone={$zone.id|escape}#dns-manager">{$dns_t.open_zone_portal|escape}</a></li>
+    </ul>
+    {foreach $certificates as $c}
+        {if $c.bad}<div class="alert alert-warning">{$c.text|escape}</div>{else}<p class="dnsm-help">{$c.text|escape}</p>{/if}
+    {/foreach}
+    {if $lookups}<p class="dnsm-help">{$lookups|escape}</p>{/if}
 
     <section class="dnsm-section" aria-labelledby="dnsm-form-title">
         <h3 id="dnsm-form-title">{if $form.record_id}{$dns_t.edit_record|escape}{else}{$dns_t.add_record_title|escape}{/if}</h3>

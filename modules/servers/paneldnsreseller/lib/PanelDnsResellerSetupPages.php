@@ -187,7 +187,7 @@ trait PanelDnsResellerSetupPages
                 $refused[] = $label . ': ' . $state['why'];
                 continue;
             }
-            $resp = $this->api->post("/api/v1/zones/{$zoneId}/records", PanelDnsResellerRecord::payload($row));
+            $resp = $this->api->customerWrite('POST', "/api/v1/zones/{$zoneId}/records", PanelDnsResellerRecord::payload($row));
             if ($resp['ok']) {
                 (int) $resp['status'] === 202 ? $waiting++ : $added++;
                 $records[] = $row; // so a second SPF in the same list is refused too
@@ -289,9 +289,9 @@ trait PanelDnsResellerSetupPages
         foreach ($plan['changes'] as $c) {
             $path = "/api/v1/zones/{$zoneId}/records";
             $resp = match ($c['do']) {
-                'add'    => $this->api->post($path, PanelDnsResellerRecord::payload($c)),
-                'change' => $this->api->patch("{$path}/{$c['id']}", ['content' => $c['content']]),
-                'delete' => $this->api->delete("{$path}/{$c['id']}"),
+                'add'    => $this->api->customerWrite('POST', $path, PanelDnsResellerRecord::payload($c)),
+                'change' => $this->api->customerWrite('PATCH', "{$path}/{$c['id']}", ['content' => $c['content']]),
+                'delete' => $this->api->customerWrite('DELETE', "{$path}/{$c['id']}"),
             };
             if (!$resp['ok']) {
                 if ($done + $waiting > 0) $this->rotateCsrf();

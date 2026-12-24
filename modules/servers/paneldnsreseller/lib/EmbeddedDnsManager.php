@@ -29,10 +29,12 @@ require_once __DIR__ . '/PanelDnsResellerRecord.php'; // RECORD-FORM-01
 require_once __DIR__ . '/PanelDnsResellerLookup.php'; // SCAN-01
 require_once __DIR__ . '/PanelDnsResellerEmailSetup.php'; // EMAIL-SETUP-01
 require_once __DIR__ . '/PanelDnsResellerSetupPages.php';
+require_once __DIR__ . '/PanelDnsResellerZonePages.php';
 
 class PanelDnsEmbeddedDnsManager
 {
     use PanelDnsResellerSetupPages; // copy records, email setup, nameservers
+    use PanelDnsResellerZonePages;  // change history, web redirects, control panel link
 
     /**
      * IMPORT-01 / IMPORT-CHARS-01: PanelDNS validates zone_file as max:51200, and Laravel's
@@ -152,6 +154,15 @@ class PanelDnsEmbeddedDnsManager
             'nameservers'     => $this->renderNameservers(),
             'do-ns-check'     => $this->doNameserverCheck(),
             'do-nameservers'  => $this->doNameservers(),
+            // HISTORY-01, REDIRECTS-01, ZONE-LINK-01 — see PanelDnsResellerZonePages.
+            'history'            => $this->renderHistory(),
+            'do-undo'            => $this->doUndo(),
+            'redirects'          => $this->renderRedirects(),
+            'redirect-delete'    => $this->renderRedirectDelete(),
+            'do-redirect-create' => $this->doRedirectSave(0),
+            'do-redirect-update' => $this->doRedirectSave((int) ($_POST['redirect_id'] ?? 0)),
+            'do-redirect-delete' => $this->doRedirectDelete(),
+            'portal'             => $this->openPortal(),
             default        => $this->renderZonesList(),
         };
     }
@@ -322,7 +333,7 @@ class PanelDnsEmbeddedDnsManager
             'nameservers'    => PanelDnsResellerService::zoneNameservers($this->api, $this->params, $zone),
             // DNSSEC-01: current signing state + DS records. null if unsupported/no provider.
             'dnssec'         => $dnssec,
-        ]);
+        ] + $this->zoneExtras($zone, $live)); // last: these calls may fail, or not exist
         return $notice === null ? $page : $this->withFlash('warning', $notice, $page);
     }
 
@@ -1070,7 +1081,7 @@ class PanelDnsEmbeddedDnsManager
         } catch (\InvalidArgumentException $e) {
             return $this->withFlash('error', $e->getMessage(), $this->renderRecords($zoneId, self::postedRecordForm(0)));
         }
-        $resp = $this->api->post("/api/v1/zones/{$zoneId}/records", $payload);
+        $resp = $this->api->customerWrite('POST', "/api/v1/zones/{$zoneId}/records", $payload);
 
         if (!$resp['ok']) {
             return $this->withFlash('error', self::t('record_not_added') . ' ' . $this->apiError($resp),
@@ -1099,7 +1110,7 @@ class PanelDnsEmbeddedDnsManager
         } catch (\InvalidArgumentException $e) {
             return $this->withFlash('error', $e->getMessage(), $this->renderRecords($zoneId, self::postedRecordForm($recordId)));
         }
-        $resp = $this->api->patch("/api/v1/zones/{$zoneId}/records/{$recordId}", $payload);
+        $resp = $this->api->customerWrite('PATCH', "/api/v1/zones/{$zoneId}/records/{$recordId}", $payload);
 
         if (!$resp['ok']) {
             // EDIT-MODE-01 (v1.10.0): stay on this record. Up to 1.9.9 the form went back to
@@ -1120,7 +1131,7 @@ class PanelDnsEmbeddedDnsManager
 
         // FIX-H3: DELETE /zones/{zone}/records/{record} is scoped to the zone server-side
         // (404 for a record of another zone) — see doRecordUpdate().
-        $resp = $this->api->delete("/api/v1/zones/{$zoneId}/records/{$recordId}");
+        $resp = $this->api->customerWrite('DELETE', "/api/v1/zones/{$zoneId}/records/{$recordId}");
         if (!$resp['ok']) {
             return $this->withFlash('error', self::t('record_not_deleted') . ' ' . $this->apiError($resp), $this->renderRecords($zoneId));
         }
@@ -1332,6 +1343,8 @@ class PanelDnsEmbeddedDnsManager
             'records'     => $this->renderRecords($zoneId),
             'scan'        => $this->renderScan($zoneId),
             'nameservers' => $this->renderNameservers($zoneId),
+            'history'     => $this->renderHistory($zoneId),
+            'redirects'   => $this->renderRedirects($zoneId),
             default       => $this->renderZonesList(),
         };
     }
@@ -1400,6 +1413,10 @@ class PanelDnsEmbeddedDnsManager
             'do-scan', 'do-scan-add' => $this->renderScan($zoneId),
             'do-email' => $this->renderEmail($zoneId, $own ? self::postedEmail() : []),
             'do-nameservers', 'do-ns-check' => $this->renderNameservers($zoneId),
+            'do-undo' => $this->renderHistory($zoneId),
+            'do-redirect-create' => $this->renderRedirects($zoneId, $own ? self::postedRedirect(0) : null),
+            'do-redirect-update' => $this->renderRedirects($zoneId, $own ? self::postedRedirect((int) ($_POST['redirect_id'] ?? 0)) : null),
+            'do-redirect-delete' => $this->renderRedirects($zoneId),
             default => $this->renderZonesList(),
         };
         return $this->withFlash('warning', $msg, $page);

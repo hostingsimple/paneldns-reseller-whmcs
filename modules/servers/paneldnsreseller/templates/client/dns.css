@@ -31,6 +31,8 @@
 .dnsm-pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
 .dnsm-steps { padding-left: 22px; margin: 12px 0; }
 .dnsm-steps li { padding: 3px 0; }
+.dnsm-links { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 16px; padding: 0; }
+.dnsm-links li { padding: 6px 0; }
 .dnsm .dnsm-tick { width: 22px; height: 22px; margin: 0; }
 .dnsm details { margin: 0 0 16px; }
 .dnsm summary { cursor: pointer; display: list-item; padding: 6px 0; font-weight: 600; }

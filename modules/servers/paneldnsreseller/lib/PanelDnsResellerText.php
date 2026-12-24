@@ -94,6 +94,7 @@ class PanelDnsResellerText
         '/ALIAS records are not available/i'                => 'api_alias',
         '/ALIAS records can.t be used on a DNSSEC/i'        => 'api_alias_dnssec',
         '/has ALIAS records/i'                              => 'api_has_alias',
+        '/\bsecondary zone\b/i'                             => 'api_secondary',
         '/protected|read-?only/i'                           => 'locked',
         '/suspended|frozen|freeze/i'                        => 'paused',
         '/need approval/i'                                  => 'api_import_approval',
@@ -111,6 +112,9 @@ class PanelDnsResellerText
     public static function forApiError(array $resp, ?string $fallback = null): string
     {
         $status = (int) ($resp['status'] ?? 0);
+        if (PanelDnsResellerApi::isQueueFull($resp)) {
+            return PanelDnsResellerLang::t('approval_full'); // QUEUE-FULL-01
+        }
         if ($status === 429) {
             $wait = (int) ($resp['retry_after'] ?? 0);
             return $wait > 0 && $wait < 60

@@ -1766,6 +1766,8 @@ class PanelDnsResellerService
         'zone-delete', 'record-delete', 'domain',
         // SCAN-01, EMAIL-SETUP-01, NS-CHANGE-01
         'scan', 'do-scan', 'do-scan-add', 'email', 'do-email', 'nameservers', 'do-ns-check', 'do-nameservers',
+        // HISTORY-01, REDIRECTS-01, ZONE-LINK-01
+        'history', 'do-undo', 'redirects', 'redirect-delete', 'do-redirect-create', 'do-redirect-update', 'do-redirect-delete', 'portal',
     ];
 
     /**
