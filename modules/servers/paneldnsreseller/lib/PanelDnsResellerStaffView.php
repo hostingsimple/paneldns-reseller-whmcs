@@ -90,7 +90,7 @@ final class PanelDnsResellerStaffView
             $rows[] = [
                 self::text($type),
                 self::text($r['name'] ?? ''),
-                '<span style="word-break:break-all;">' . self::text(ltrim($value)) . '</span>',
+                '<span style="display:block;min-width:16em;word-break:break-all;">' . self::text(ltrim($value)) . '</span>',
                 self::text($r['ttl'] ?? ''),
             ];
         }
@@ -111,11 +111,11 @@ final class PanelDnsResellerStaffView
     /** @param list<string> $head @param list<list<string>> $rows cells that are HTML already */
     private static function table(array $head, array $rows): string
     {
-        $html = '<table class="table table-condensed table-striped"><thead><tr>';
+        $html = '<div style="overflow-x:auto;width:0;min-width:100%;"><table class="table table-condensed table-striped"><thead><tr>';
         foreach ($head as $h) $html .= '<th scope="col">' . self::text($h) . '</th>';
         $html .= '</tr></thead><tbody>';
         foreach ($rows as $row) $html .= '<tr><td>' . implode('</td><td>', $row) . '</td></tr>';
-        return $html . '</tbody></table>';
+        return $html . '</tbody></table></div>';
     }
 
     private static function pages(string $url, int $no, int $total, int $size): string

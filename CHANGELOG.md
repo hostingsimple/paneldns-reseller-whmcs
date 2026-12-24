@@ -160,7 +160,7 @@ After the upgrade, replace the welcome email (INSTALL.md, Step 5) and click **Te
 
 ### Tests
 
-913 tests, 46,463 assertions (435 tests before); most of the assertions compare the languages. New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
+914 tests, 46,463 assertions (435 tests before); most of the assertions compare the languages. New: `ServerKeyTest`, `DriftCursorTest`, `SetupCheckTest`,
 `ZoneServerTest`, `BulkSyncButtonTest`, `ManageDnsLinkTest`, `DnsPagesTest`, `RecordFormTest`,
 `DnsSetupPagesTest`, `StaffToolsTest`, `CustomerTextTest`, `UsageUpdateTest`, `ZonePagesTest`,
 `SecondServiceTest`, `StaffViewTest`, `MetricsTest` and `LanguageTest`. The page tests render the real

@@ -32,7 +32,7 @@
                 <tr role="row">
                     <th role="columnheader" scope="col">{$dns_t.hist_when|escape}</th>
                     <th role="columnheader" scope="col">{$dns_t.hist_what|escape}</th>
-                    <th role="columnheader" scope="col">{$dns_t.value|escape}</th>
+                    <th role="columnheader" scope="col" class="dnsm-value">{$dns_t.value|escape}</th>
                     <th role="columnheader" scope="col" class="dnsm-actions-cell">{$dns_t.actions|escape}</th>
                 </tr>
             </thead>

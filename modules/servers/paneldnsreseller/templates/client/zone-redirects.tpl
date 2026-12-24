@@ -69,7 +69,7 @@
                 <div class="form-group">
                     <label for="dnsm-from">{$dns_t.name|escape}</label>
                     <input type="text" class="form-control" id="dnsm-from" name="name" value="{$form.name|escape}" maxlength="253" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="dnsm-from-help">
-                    <p class="dnsm-help" id="dnsm-from-help">{$dns_t.example|escape} <span class="dnsm-mono">www</span> {$dns_t.name_help|replace:':name':$zone.name|escape}</p>
+                    <p class="dnsm-help" id="dnsm-from-help">{$dns_t.name_help|replace:':name':$zone.name|escape} {$dns_t.example|escape} <span class="dnsm-mono">www</span></p>
                 </div>
             {/if}
             {if !$form.parked}

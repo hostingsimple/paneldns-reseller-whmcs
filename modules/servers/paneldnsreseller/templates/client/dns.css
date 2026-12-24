@@ -51,11 +51,14 @@
   .dnsm-fields .dnsm-wide { grid-column: 1 / -1; }
   .dnsm .dnsm-actions-cell { text-align: right; width: 170px; }
   .dnsm .dnsm-name { width: 30%; }
-  .dnsm td.dnsm-actions-cell .dnsm-actions { justify-content: flex-end; }
+  .dnsm .dnsm-value { width: 40%; }
+  .dnsm td.dnsm-actions-cell .dnsm-actions { justify-content: flex-end; flex-wrap: nowrap; }
 }
 @media (max-width: 767px) {
-  .dnsm input.form-control, .dnsm select.form-control, .dnsm textarea.form-control { font-size: 16px; }
+  .dnsm input.form-control, .dnsm select.form-control, .dnsm textarea.form-control { font-size: 16px; min-height: 44px; }
   .dnsm .btn { min-height: 44px; }
+  .dnsm .dnsm-check { padding: 10px 0; margin-bottom: 0; }
+  .dnsm summary { padding: 10px 0; }
   .dnsm .dnsm-submit .btn { flex: 1 1 100%; }
   .dnsm table, .dnsm tbody, .dnsm tr, .dnsm td { display: block; width: 100%; }
   .dnsm thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

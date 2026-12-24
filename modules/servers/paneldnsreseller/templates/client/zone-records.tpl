@@ -83,7 +83,7 @@
                     <label for="dnsm-name">{$dns_t.name|escape}</label>
                     <input type="text" class="form-control" id="dnsm-name" name="name" value="{$form.name|escape}" maxlength="253"
                            autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="dnsm-name-help">
-                    <p class="dnsm-help" id="dnsm-name-help">{$dns_t.example|escape} <span class="dnsm-mono" id="dnsm-name-example">{if $form.type_fixed}www{else}{$names[$form.type]|escape}{/if}</span> {$dns_t.name_help|replace:':name':$zone.name|escape}</p>
+                    <p class="dnsm-help" id="dnsm-name-help">{$dns_t.name_help|replace:':name':$zone.name|escape} {$dns_t.example|escape} <span class="dnsm-mono" id="dnsm-name-example">{if $form.type_fixed}www{else}{$names[$form.type]|escape}{/if}</span></p>
                 </div>
                 <div id="dnsm-value-field"{if $form.is_guided} hidden{/if}>
                     <label for="dnsm-value" id="dnsm-value-label">{if $form.type_fixed}{$dns_t.value|escape}{else}{$labels[$form.type]|escape}{/if}</label>
