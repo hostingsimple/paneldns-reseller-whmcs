@@ -1,5 +1,5 @@
 {
-    "name": "veeau/paneldns-whmcs",
+    "name": "hostingsimple/paneldns-reseller-whmcs",
     "description": "WHMCS server modules for selling PanelDNS",
     "type": "library",
     "license": "proprietary",

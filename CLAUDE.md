@@ -2,7 +2,7 @@
 
 > **Ecosystem context:** for how this repo fits with the SaaS platform and the platform
 > WHMCS module — and the shared-file sync rules — see `ECOSYSTEM.md` in the main
-> `paneldns` repo (https://github.com/Veeau/paneldns/blob/master/ECOSYSTEM.md).
+> `paneldns` repo (https://github.com/hostingsimple/paneldns/blob/master/ECOSYSTEM.md).
 
 ## AI Assistant Rules
 
@@ -53,7 +53,7 @@ provisions them as a sub-client in the reseller's PanelDNS org via the PanelDNS 
 
 ## Relationship to paneldns-whmcs (private repo)
 
-This repo was extracted from `Veeau/paneldns-whmcs` (private) and made public so resellers
+This repo was extracted from `hostingsimple/paneldns-whmcs` (private) and made public so resellers
 can audit and trust the code.
 
 ### Module name

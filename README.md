@@ -291,8 +291,8 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 | Repo | Who installs it |
 |---|---|
 | **paneldns-reseller-whmcs** (this repo) | Resellers — sells DNS hosting to WHMCS clients |
-| [paneldns-whmcs](https://github.com/Veeau/paneldns-whmcs) **(private)** | Platform operators — sells PanelDNS reseller accounts (module `paneldnsplatform`) |
-| [paneldns](https://github.com/Veeau/paneldns) *(private)* | The SaaS platform itself |
+| paneldns-whmcs *(private)* | Platform operators — sells PanelDNS reseller accounts (module `paneldnsplatform`) |
+| paneldns *(private)* | The SaaS platform itself: [paneldns.com](https://paneldns.com), [documentation](https://devdocs.paneldns.com) |
 
 ---
 

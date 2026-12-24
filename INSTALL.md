@@ -384,8 +384,8 @@ of the PanelDNS defaults:
 
 The sub-client inherits your org's actual nameservers server-side — these fields
 only control the display. See the
-[PanelDNS Vanity NS docs](https://github.com/Veeau/paneldns/blob/master/docs/VANITY-NS.md)
-for provider-specific setup.
+[Reseller handbook](https://devdocs.paneldns.com/handbooks/reseller), section *Vanity
+nameservers*, for the setup and the glue records at your registrar.
 
 ---
 
