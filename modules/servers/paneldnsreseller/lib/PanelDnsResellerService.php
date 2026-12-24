@@ -158,7 +158,8 @@ class PanelDnsResellerService
         return $id > 0 ? $id : null;
     }
 
-    private function setSubClientId(int $id): void
+    /** @return bool false when WHMCS could not save it */
+    private function setSubClientId(int $id): bool
     {
         if (!empty($this->params['serviceid'])) {
             try {
@@ -166,8 +167,11 @@ class PanelDnsResellerService
                     ->where('id', $this->params['serviceid'])
                     // SYNC-ID-01: Username too, for WHMCS's Server Sync. Never read back.
                     ->update(['dedicatedip' => (string) $id, 'username' => (string) $id]);
-            } catch (\Throwable $e) { /* swallow */ }
+            } catch (\Throwable $e) {
+                return false;
+            }
         }
+        return true;
     }
 
     // ── Cache helpers ─────────────────────────────────────────────────────────
@@ -523,7 +527,8 @@ class PanelDnsResellerService
             // service for the same client gets 422 {errors: {email: ["… already been taken."]}}.
             // NO-EMAIL-LINK-02 (v1.9.4): this always fails provisioning — it never links.
             if ((int) $resp['status'] === 422 && isset($resp['errors']['email']) && $payload['email'] !== '') {
-                return $this->handleDuplicateEmail($payload['email'], (string) $resp['error']);
+                return $this->createSecondService($payload)
+                    ?? $this->handleDuplicateEmail($payload['email'], (string) $resp['error']);
             }
             return $resp['error'] ?: 'CreateSubClient failed.';
         }
@@ -533,12 +538,129 @@ class PanelDnsResellerService
 
         $this->setSubClientId($newId);
         PanelDnsResellerDriftSync::clearSuspendedMarker((int) ($this->params['serviceid'] ?? 0));
-        $this->afterProvision($newId);
+        $this->afterProvision($newId, false);
         return 'success';
     }
 
-    /** Service notes + welcome email, after a sub-client is created or re-linked. */
-    private function afterProvision(int $subClientId): void
+    /**
+     * SECOND-SERVICE-01 (v1.10.0): the email is taken, and this same WHMCS client has another
+     * live service of this module on this server. Make a second PanelDNS account for the same
+     * customer. It has its own domains and limits, no password, and opens only through WHMCS.
+     *
+     * The WHMCS client id decides, never the email: the first account is the one stored on the
+     * client's own service, in Dedicated IP, which only staff can edit (NO-EMAIL-LINK-03).
+     * PanelDNS checks that it is one of this token's organisation, and gives the new account
+     * nothing of the first but its address.
+     *
+     * @param array $payload createPayload(), as it was refused
+     * @return string|null 'success' or an error; null when it does not apply here, so that the
+     *   duplicate email is reported as before
+     */
+    private function createSecondService(array $payload): ?string
+    {
+        $serviceId = (int) ($this->params['serviceid'] ?? 0);
+        $first     = $serviceId > 0 ? $this->firstSubClientOfClient($serviceId) : null;
+        if ($first === null) return null;
+
+        $resp = $this->api->get("/api/v1/sub-clients/{$first}");
+        if (!$resp['ok']) {
+            return (int) $resp['status'] === 404 ? null
+                : 'Looking up this client\'s first DNS service in PanelDNS failed: ' . ($resp['error'] ?: 'no answer') . ' Run Create again.';
+        }
+        // A PanelDNS that does not know second services does not name the field.
+        if (!is_array($resp['data']) || !array_key_exists('same_client_as_sub_client_id', $resp['data'])) return null;
+        $same = [$first, PanelDnsResellerHooks::parseId($resp['data']['same_client_as_sub_client_id']) ?? $first];
+
+        // The service's number is in the name, to tell the two apart, and to find an account
+        // that an earlier attempt made when its answer never arrived.
+        $tag = "(service #{$serviceId})";
+        unset($payload['email']);
+        $payload = ['name' => mb_substr($payload['name'], 0, 127 - strlen($tag)) . ' ' . $tag, 'same_client_as_sub_client_id' => $first] + $payload;
+
+        [$newId, $problem] = $this->unusedSecondAccount($tag, $same, $serviceId);
+        if ($problem !== null) return $problem;
+        if ($newId !== null) {
+            $resp = $this->api->patchSubClient($newId, ['status' => 'active', 'zone_limit' => $payload['zone_limit'], 'max_records' => $payload['max_records']]);
+            if (!$resp['ok']) return $resp['error'] ?: 'Re-activating the existing sub-client failed.';
+        } else {
+            $resp = $this->api->createSubClient($payload);
+            if (PanelDnsResellerApi::reason($resp) === 'same_client_unavailable') return null;
+            $newId = $resp['ok'] ? PanelDnsResellerHooks::parseId($resp['data']['id'] ?? null) : null;
+            if ($newId === null && ($resp['ok'] || (int) $resp['status'] === 0 || (int) $resp['status'] >= 500)) {
+                return 'PanelDNS gave no clear answer, so the account of this second DNS service may or may not exist. '
+                    . 'Run Create again: it looks for that account first.';
+            }
+            if ($newId === null) return $resp['error'] ?: 'CreateSubClient failed.';
+        }
+
+        // Straight away: until the id is stored, nothing in WHMCS knows this account.
+        if (!$this->setSubClientId($newId)) {
+            return "PanelDNS sub-client #{$newId} was made for this service, but WHMCS could not save its id. "
+                . "Enter {$newId} in this service's Dedicated IP field and run Create again.";
+        }
+        PanelDnsResellerDriftSync::clearSuspendedMarker($serviceId);
+        $this->afterProvision($newId, true);
+        return 'success';
+    }
+
+    /**
+     * The sub-client of this WHMCS client's oldest other live service of this module on this
+     * same WHMCS server, so of the same API token.
+     */
+    private function firstSubClientOfClient(int $serviceId): ?int
+    {
+        $userId   = (int) ($this->params['userid'] ?? 0);
+        $serverId = (int) ($this->params['serverid'] ?? 0);
+        if ($userId <= 0 || $serverId <= 0) return null;
+
+        $rows = \WHMCS\Database\Capsule::table('tblhosting')
+            ->join('tblproducts', 'tblhosting.packageid', '=', 'tblproducts.id')
+            ->where('tblhosting.userid', $userId)
+            ->where('tblhosting.server', $serverId)
+            ->where('tblhosting.id', '!=', $serviceId)
+            ->whereIn('tblproducts.servertype', PanelDnsResellerHooks::SERVERTYPES)
+            ->whereIn('tblhosting.domainstatus', ['Active', 'Suspended'])
+            ->orderBy('tblhosting.id')
+            ->select(['tblhosting.id', 'tblhosting.dedicatedip'])
+            ->get()
+            ->all();
+        foreach ($rows as $row) {
+            $id = PanelDnsResellerHooks::parseId($row->dedicatedip ?? null);
+            if ($id !== null) return $id;
+        }
+        return null;
+    }
+
+    /**
+     * An account an earlier Create made for this service without WHMCS getting its id: with
+     * this service's number in its name, of the same customer, and on no WHMCS service.
+     *
+     * @param list<int> $same what same_client_as_sub_client_id may be
+     * @return array{0:?int, 1:?string} the id, and why it could not be looked up
+     */
+    private function unusedSecondAccount(string $tag, array $same, int $serviceId): array
+    {
+        $resp = $this->api->getAllPages('/api/v1/sub-clients', ['search' => $tag], 5);
+        if (!$resp['ok'] || $resp['truncated']) {
+            return [null, 'PanelDNS could not be asked whether this second DNS service has an account already: '
+                . ($resp['error'] ?? 'too many results') . ' Nothing was made. Run Create again.'];
+        }
+        foreach ($resp['data'] as $sc) {
+            if (!is_array($sc) || !str_ends_with((string) ($sc['name'] ?? ''), $tag)) continue;
+            $id = PanelDnsResellerHooks::parseId($sc['id'] ?? null);
+            $of = PanelDnsResellerHooks::parseId($sc['same_client_as_sub_client_id'] ?? null);
+            if ($id === null || $of === null || !in_array($of, $same, true)) continue;
+            if (self::linkedServices($id, $serviceId, '') === []) return [$id, null];
+        }
+        return [null, null];
+    }
+
+    /**
+     * Service notes + welcome email, after a sub-client is created or re-linked.
+     *
+     * @param bool $second SECOND-SERVICE-01: it opens only by a sign-in link
+     */
+    private function afterProvision(int $subClientId, bool $second): void
     {
         // NS-NOTES-01: write the assigned nameservers into the WHMCS service
         // notes so support staff can see them without logging into PanelDNS.
@@ -548,7 +670,7 @@ class PanelDnsResellerService
         if (self::yes($this->params['configoption3'] ?? null, true)) {
             // WELCOME-LINK-01: a missing template or failed send never fails the order, but
             // staff are told. Up to 1.9.9 the customer got nothing and nobody knew.
-            $problem = $this->sendWelcomeEmail();
+            $problem = $this->sendWelcomeEmail($second);
             if ($problem !== null && function_exists('logActivity')) {
                 logActivity('PanelDNS: service #' . (int) ($this->params['serviceid'] ?? 0) . ' was created. '
                     . $problem, (int) ($this->params['userid'] ?? 0));
@@ -1237,7 +1359,10 @@ class PanelDnsResellerService
         $id = $this->subClientId();
         if (!$id) return 'Service not provisioned — cannot send welcome email.';
 
-        return $this->sendWelcomeEmail() ?? 'success';
+        // SECOND-SERVICE-01: when PanelDNS does not say, leave the portal's address out.
+        $sc     = $this->api->get("/api/v1/sub-clients/{$id}");
+        $second = !$sc['ok'] || !empty($sc['data']['same_client_as_sub_client_id']);
+        return $this->sendWelcomeEmail($second) ?? 'success';
     }
 
     /**
@@ -1588,7 +1713,8 @@ class PanelDnsResellerService
                 $summary .= ' … (' . count($review) . ' total)';
             }
             $summary .= ". These were NOT linked — a matching email does not prove ownership. To link one after"
-                . " confirming the client owns that sub-client, enter its id in the service's Dedicated IP field and run Create";
+                . " confirming the client owns that sub-client, enter its id in the service's Dedicated IP field and run Create."
+                . " For a second service of the same client, run Create on it";
         }
         if (!empty($errors)) {
             $first5 = array_slice($errors, 0, 5);
@@ -1672,6 +1798,7 @@ class PanelDnsResellerService
         $usage    = $summary['usage']      ?? [];
         $limits   = $summary['limits']     ?? [];
         $status   = $sub['status'] ?? 'unknown';
+        $second   = PanelDnsResellerHooks::parseId($sub['same_client_as_sub_client_id'] ?? null);
         // ADMIN-TAB-01 (v1.10.0): at least 4.5:1 on white and on WHMCS's light grey rows.
         $colour   = $status === 'active' ? '#0b6b4f' : ($status === 'suspended' ? '#8a4b00' : '#555');
 
@@ -1724,6 +1851,9 @@ class PanelDnsResellerService
                 htmlspecialchars($status, ENT_QUOTES, 'UTF-8')
             ),
             'Sub-client Email'       => htmlspecialchars((string) ($sub['email'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            // SECOND-SERVICE-01
+            'Second service'         => $second !== null
+                ? "Same customer as sub-client #{$second}. It has no password: it opens only from WHMCS." : 'No',
             'Zones used / limit'     => sprintf('%d / %s', $zonesUsed, $zonesLimit > 0 ? $zonesLimit : '∞') . $zoneBar,
             // RECORD-LIMIT-01 (v1.10.0): usage.records is the total over all zones and
             // limits.records is per zone, so they are not compared. Up to 1.9.9 five zones
@@ -2106,10 +2236,12 @@ class PanelDnsResellerService
     }
 
     /** @return string|null why it was not sent, for staff; null when it was */
-    private function sendWelcomeEmail(): ?string
+    private function sendWelcomeEmail(bool $second): ?string
     {
         try {
-            return PanelDnsResellerWelcomeMail::send((int) ($this->params['serviceid'] ?? 0), $this->welcomeContext());
+            // SECOND-SERVICE-01: nobody can sign in to a second service at the portal itself.
+            $context = ($second ? ['portal_url' => ''] : []) + $this->welcomeContext();
+            return PanelDnsResellerWelcomeMail::send((int) ($this->params['serviceid'] ?? 0), $context);
         } catch (\Throwable $e) {
             return 'The welcome email was not sent (' . get_class($e) . ').';
         }

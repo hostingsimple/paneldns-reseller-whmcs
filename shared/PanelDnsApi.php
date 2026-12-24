@@ -397,10 +397,18 @@ class PanelDnsResellerApi
         }
 
         $resp = $this->getAllPages('/api/v1/sub-clients', ['search' => $email], $maxPages);
+        // SECOND-SERVICE-01 (v1.10.0): a customer's further services have the same address;
+        // the account that is found by it is the first one.
+        $further = null;
         foreach ($resp['data'] as $sc) {
-            if (is_array($sc) && strtolower((string) ($sc['email'] ?? '')) === $email) {
+            if (!is_array($sc) || strtolower((string) ($sc['email'] ?? '')) !== $email) continue;
+            if (empty($sc['same_client_as_sub_client_id'])) {
                 return ['ok' => true, 'sub_client' => $sc, 'error' => null, 'status' => (int) $resp['status']];
             }
+            $further ??= $sc;
+        }
+        if ($further !== null && $resp['ok']) {
+            return ['ok' => true, 'sub_client' => $further, 'error' => null, 'status' => (int) $resp['status']];
         }
 
         if (!$resp['ok']) {
