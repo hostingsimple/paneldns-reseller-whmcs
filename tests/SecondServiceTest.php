@@ -269,7 +269,7 @@ final class SecondServiceTest extends TestCase
     public function test_staff_see_that_it_is_a_second_service(): void
     {
         $this->api->on('GET', self::LIST . '/77/summary', FakeApi::json(200, ['ok' => true, 'data' => ['sub_client' => self::account(77, ['same_client_as_sub_client_id' => 12])]]));
-        $tab = PanelDnsResellerService::adminServicesTabFields(['serviceid' => 500, 'model' => (object) ['dedicatedip' => '77']]);
+        $tab = StaffCard::read(PanelDnsResellerService::adminServicesTabFields(['serviceid' => 500, 'model' => (object) ['dedicatedip' => '77']])['PanelDNS']);
         $this->assertStringContainsString('sub-client #12', $tab['Second service']);
     }
 }

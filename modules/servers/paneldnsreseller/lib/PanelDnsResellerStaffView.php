@@ -35,14 +35,14 @@ final class PanelDnsResellerStaffView
     {
         $page = 'clientsservices.php?userid=' . (int) ($params['userid'] ?? 0) . '&id=' . (int) ($params['serviceid'] ?? 0);
         if (!isset($query['paneldnsview'])) {
-            return self::link($page . '&paneldnsview=1', 'Show domains and records');
+            return '<p>' . self::button($page . '&paneldnsview=1', 'list', 'Show domains and records') . '</p>';
         }
         $zoneId = PanelDnsResellerHooks::parseId($query['paneldnszone'] ?? null);
         $no     = max(1, min(1000, (int) (is_scalar($query['paneldnspage'] ?? null) ? $query['paneldnspage'] : 1)));
         $html   = $zoneId !== null
             ? self::records($api, $page, $subClientId, $zoneId, $no, $dashboard)
             : self::zones($api, $page, $subClientId, $no, $dashboard);
-        return $html . '<p>' . self::link($page, 'Hide') . '</p>';
+        return $html . '<p style="margin:14px 0 0">' . self::button($page, 'cross', 'Hide') . '</p>';
     }
 
     private static function zones(PanelDnsResellerApi $api, string $page, int $subClientId, int $no, string $dashboard): string
@@ -57,29 +57,29 @@ final class PanelDnsResellerStaffView
             $id     = (int) ($z['id'] ?? 0);
             $rows[] = [
                 self::link("{$page}&paneldnsview=1&paneldnszone={$id}", (string) ($z['name'] ?? '')),
-                self::text($z['status'] ?? ''),
-                $dashboard !== '' ? self::link("{$dashboard}/zones/{$id}", 'Open in PanelDNS', true) : '',
+                self::pill((string) ($z['status'] ?? '')),
+                $dashboard !== '' ? self::button("{$dashboard}/zones/{$id}", 'out', 'Open in PanelDNS', true) : '',
             ];
         }
-        if ($rows === [] && $no === 1) return '<p>No domains yet.</p>';
+        if ($rows === [] && $no === 1) return self::none('globe', 'No domains yet.');
         return self::table(['Domain', 'Status', 'PanelDNS'], $rows)
             . self::pages("{$page}&paneldnsview=1", $no, (int) ($resp['meta']['total'] ?? 0), self::ZONES_SHOWN);
     }
 
     private static function records(PanelDnsResellerApi $api, string $page, int $subClientId, int $zoneId, int $no, string $dashboard): string
     {
-        $back = '<p>' . self::link($page . '&paneldnsview=1', 'All domains') . '</p>';
+        $back = '<p>' . self::button($page . '&paneldnsview=1', 'list', 'All domains') . '</p>';
         $resp = $api->get("/api/v1/zones/{$zoneId}");
         if (!$resp['ok'] || !is_array($resp['data'])) return $back . self::failed($resp);
         $zone = $resp['data'];
         // The number comes from the address: only a zone of this service's customer.
         if ((int) ($zone['id'] ?? 0) !== $zoneId || PanelDnsResellerHooks::parseId($zone['sub_client_id'] ?? null) !== $subClientId) {
-            return $back . '<p>That domain does not belong to this service.</p>';
+            return $back . '<div class="alert alert-danger">That domain does not belong to this service.</div>';
         }
 
         $resp = $api->get("/api/v1/zones/{$zoneId}/records", ['page' => $no, 'per_page' => self::RECORDS_SHOWN]);
-        $head = '<p><strong>' . self::text($zone['name'] ?? '') . '</strong>'
-            . ($dashboard !== '' ? ' ' . self::link("{$dashboard}/zones/{$zoneId}", 'Open in PanelDNS', true) : '') . '</p>';
+        $head = '<div class="dnsm-two" style="margin-bottom:12px"><strong style="font-size:17px">' . self::text($zone['name'] ?? '') . '</strong>'
+            . ($dashboard !== '' ? self::button("{$dashboard}/zones/{$zoneId}", 'out', 'Open in PanelDNS', true) : '') . '</div>';
         if (!$resp['ok'] || !is_array($resp['data'])) return $back . $head . self::failed($resp);
 
         $rows = [];
@@ -88,34 +88,54 @@ final class PanelDnsResellerStaffView
             $type   = strtoupper((string) ($r['type'] ?? ''));
             $value  = (in_array($type, PanelDnsResellerText::PRIORITY_TYPES, true) ? (string) ($r['priority'] ?? '') . ' ' : '') . (string) ($r['content'] ?? '');
             $rows[] = [
-                self::text($type),
-                self::text($r['name'] ?? ''),
-                '<span style="display:block;min-width:16em;overflow-wrap:anywhere;">' . self::text(ltrim($value)) . '</span>',
+                '<span class="dnsm-type" data-t="' . self::text($type) . '">' . self::text($type) . '</span>',
+                '<span class="dnsm-mono dnsm-host">' . self::text($r['name'] ?? '') . '</span>',
+                '<div class="dnsm-to"><span class="dnsm-i dnsm-i-arrow" aria-hidden="true"></span><span class="dnsm-mono">' . self::text(ltrim($value)) . '</span></div>',
                 self::text($r['ttl'] ?? ''),
             ];
         }
-        return $back . $head . ($rows === [] && $no === 1 ? '<p>No records yet.</p>' : self::table(['Type', 'Name', 'Value', 'TTL'], $rows))
+        return $back . $head . ($rows === [] && $no === 1 ? self::none('list', 'No records yet.') : self::table(['Type', 'Name', 'Value', 'TTL'], $rows))
             . self::pages("{$page}&paneldnsview=1&paneldnszone={$zoneId}", $no, (int) ($resp['meta']['total'] ?? 0), self::RECORDS_SHOWN);
     }
 
     private static function failed(array $resp): string
     {
-        return '<p>' . self::text(match ((int) ($resp['status'] ?? 0)) {
+        return '<div class="alert alert-danger">' . self::text(match ((int) ($resp['status'] ?? 0)) {
             404      => 'PanelDNS does not have that domain any more.',
             429      => 'PanelDNS is busy. Open this again in a minute.',
             401, 403 => 'PanelDNS refused the API token. It needs the scopes zones:read and records:read.',
             default  => 'PanelDNS did not answer. The module log has the details.',
-        }) . '</p>';
+        }) . '</div>';
     }
 
     /** @param list<string> $head @param list<list<string>> $rows cells that are HTML already */
     private static function table(array $head, array $rows): string
     {
-        $html = '<div style="overflow-x:auto;width:0;min-width:100%;"><table class="table table-condensed table-striped"><thead><tr>';
-        foreach ($head as $h) $html .= '<th scope="col">' . self::text($h) . '</th>';
-        $html .= '</tr></thead><tbody>';
-        foreach ($rows as $row) $html .= '<tr><td>' . implode('</td><td>', $row) . '</td></tr>';
-        return $html . '</tbody></table></div>';
+        $html = '<table class="table' . ($head[0] === 'Type' ? ' dnsm-rec' : '') . '" role="table"><thead role="rowgroup"><tr role="row">';
+        foreach ($head as $h) $html .= '<th role="columnheader" scope="col">' . self::text($h) . '</th>';
+        $html .= '</tr></thead><tbody role="rowgroup">';
+        foreach ($rows as $row) {
+            $html .= '<tr role="row">';
+            foreach ($row as $i => $cell) $html .= '<td role="cell" class="dnsm-c' . ($head[0] === 'Type' ? $i + 1 : 0) . '" data-label="' . self::text($head[$i]) . '"' . ($i < 3 ? ' data-plain' : '') . '>' . $cell . '</td>';
+            $html .= '</tr>';
+        }
+        return $html . '</tbody></table>';
+    }
+
+    private static function none(string $icon, string $text): string
+    {
+        return '<div class="dnsm-empty"><span class="dnsm-tile dnsm-tile-s" aria-hidden="true"><span class="dnsm-i dnsm-i-' . $icon . '"></span></span><p>' . $text . '</p></div>';
+    }
+
+    private static function pill(string $status): string
+    {
+        $tone = match (strtolower($status)) { 'active' => 'ok', 'provisioning', 'pending', 'suspended' => 'warn', 'deleted' => 'mute', default => 'bad' };
+        return $status === '' ? '' : '<span class="dnsm-pill" data-s="' . $tone . '">' . self::text(ucfirst($status)) . '</span>';
+    }
+
+    private static function button(string $url, string $icon, string $text, bool $newTab = false): string
+    {
+        return '<a class="btn btn-default btn-sm" href="' . self::text($url) . '"' . ($newTab ? ' target="_blank" rel="noopener noreferrer"' : '') . '><span class="dnsm-i dnsm-i-' . $icon . '" aria-hidden="true"></span>' . self::text($text) . '</a>';
     }
 
     private static function pages(string $url, int $no, int $total, int $size): string

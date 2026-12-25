@@ -25,6 +25,7 @@ require_once __DIR__ . '/PanelDnsResellerLang.php';
 require_once __DIR__ . '/PanelDnsResellerText.php';
 require_once __DIR__ . '/EmbeddedDnsManager.php';
 require_once __DIR__ . '/PanelDnsResellerStaffView.php'; // STAFF-VIEW-01
+require_once __DIR__ . '/PanelDnsResellerStaffCard.php'; // STAFF-CARD-01
 
 class PanelDnsResellerService
 {
@@ -1780,11 +1781,11 @@ class PanelDnsResellerService
         try {
             $svc = new self($params);
         } catch (\Throwable $e) {
-            return ['PanelDNS' => '<em>Server configuration error (see module log).</em>'];
+            return ['PanelDNS' => PanelDnsResellerStaffCard::message('danger', 'Server configuration error (see module log).')];
         }
         $id  = $svc->subClientId();
         if (!$id) {
-            return ['PanelDNS' => self::STAFF_RUN_CREATE];
+            return ['PanelDNS' => PanelDnsResellerStaffCard::message('info', self::STAFF_RUN_CREATE)];
         }
 
         $cacheKey = 'paneldns-sub-summary:' . $id;
@@ -1794,8 +1795,8 @@ class PanelDnsResellerService
             $resp = $svc->api->subClientSummary($id);
             if (!$resp['ok']) {
                 return [
-                    'PanelDNS Sub-client ID' => htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8'),
-                    'PanelDNS Status'        => '<strong style="color:#b3261e;">' . htmlspecialchars(self::staffError($resp, $id), ENT_QUOTES, 'UTF-8') . '</strong>',
+                    'PanelDNS' => PanelDnsResellerStaffCard::card(['id' => $id, 'link' => '', 'status' => '',
+                        'alerts' => [['danger', htmlspecialchars(self::staffError($resp, $id), ENT_QUOTES, 'UTF-8')]], 'version' => '']),
                 ];
             }
 
@@ -1821,8 +1822,6 @@ class PanelDnsResellerService
         $limits   = $summary['limits']     ?? [];
         $status   = $sub['status'] ?? 'unknown';
         $second   = PanelDnsResellerHooks::parseId($sub['same_client_as_sub_client_id'] ?? null);
-        // ADMIN-TAB-01 (v1.10.0): at least 4.5:1 on white and on WHMCS's light grey rows.
-        $colour   = $status === 'active' ? '#0b6b4f' : ($status === 'suspended' ? '#8a4b00' : '#555');
 
         $moduleVersion = defined('PANELDNS_RESELLER_MODULE_VERSION')
             ? PANELDNS_RESELLER_MODULE_VERSION : 'unknown';
@@ -1835,21 +1834,6 @@ class PanelDnsResellerService
         $recsUsed   = (int) ($usage['records'] ?? 0);
         $recsLimit  = (int) ($limits['records'] ?? 0);
 
-        $zonePct = $zonesLimit > 0 ? (int) min(100, round($zonesUsed * 100 / $zonesLimit)) : 0;
-
-        $bar = function (int $pct): string {
-            return sprintf(
-                ' <span style="display:inline-block;width:80px;height:8px;background:#e5e7eb;border-radius:4px;vertical-align:middle;overflow:hidden;">'
-                . '<span style="display:block;height:100%%;width:%d%%;background:%s;border-radius:4px;"></span></span>'
-                . ' <span style="color:#555;">%d%%</span>',
-                $pct,
-                $pct >= 90 ? '#dc2626' : ($pct >= 75 ? '#f59e0b' : '#0891b2'),
-                $pct
-            );
-        };
-        $zoneBar = $zonesLimit > 0 ? $bar($zonePct) : '';
-
-
         // The sub-client resource carries updated_at, not a sync time.
         $updated = PanelDnsResellerText::date(is_string($sub['updated_at'] ?? null) ? $sub['updated_at'] : null, false);
         $updatedDisplay = $updated !== '' ? htmlspecialchars($updated, ENT_QUOTES, 'UTF-8') : 'Not known';
@@ -1860,38 +1844,36 @@ class PanelDnsResellerService
             $zoneNames = implode('<br>', $names);
             $more = (int) ($cached['zones_total'] ?? 0) - count($names);
             if ($more > 0) {
-                $zoneNames .= '<br><em style="color:#555;">… and ' . $more . ' more</em>';
+                $zoneNames .= '<br><span class="dnsm-help">… and ' . $more . ' more</span>';
             }
         }
 
-        return [
-            'Module version'         => 'paneldnsreseller v' . htmlspecialchars($moduleVersion, ENT_QUOTES, 'UTF-8'),
-            'PanelDNS Sub-client ID' => '<strong>' . htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8') . '</strong>',
-            'Status'                 => sprintf(
-                '<span style="color:%s; font-weight:600; text-transform:capitalize;">%s</span>',
-                $colour,
-                htmlspecialchars($status, ENT_QUOTES, 'UTF-8')
-            ),
-            'Sub-client Email'       => htmlspecialchars((string) ($sub['email'] ?? ''), ENT_QUOTES, 'UTF-8'),
-            // SECOND-SERVICE-01
-            'Second service'         => $second !== null
-                ? "Same customer as sub-client #{$second}. It has no password: it opens only from WHMCS." : 'No',
-            'Domains used / limit'   => sprintf('%d / %s', $zonesUsed, $zonesLimit > 0 ? $zonesLimit : '∞') . $zoneBar,
-            // RECORD-LIMIT-01 (v1.10.0): usage.records is the total over all zones and
-            // limits.records is per zone, so they are not compared. Up to 1.9.9 five zones
-            // of 40 records showed "200 / 100" and a full red bar.
-            'Records'                => $recsUsed . ' in total, '
-                . ($recsLimit > 0 ? 'up to ' . $recsLimit . ' per domain' : 'no limit per domain'),
-            'Last updated'           => $updatedDisplay,
-            'Domains'                => $zoneNames,
+        $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        return ['PanelDNS' => PanelDnsResellerStaffCard::card([
+            'id'     => $id, 'link' => '', 'status' => ucfirst((string) $status),
+            'tone'   => $status === 'active' ? 'ok' : ($status === 'suspended' ? 'warn' : 'mute'),
+            'alerts' => [],
+            'meters' => [
+                ['Domains used / limit', sprintf('%d / %s', $zonesUsed, $zonesLimit > 0 ? $zonesLimit : '∞')
+                    . ($zonesLimit > 0 ? ' <span class="dnsm-help">' . (int) min(100, round($zonesUsed * 100 / $zonesLimit)) . '%</span>' : ''), [$zonesUsed, $zonesLimit]],
+                // RECORD-LIMIT-01 (v1.10.0): usage.records is the total over all zones and
+                // limits.records is per zone, so they are not compared. Up to 1.9.9 five zones
+                // of 40 records showed "200 / 100" and a full red bar.
+                ['Records', $recsUsed . ' in total, ' . ($recsLimit > 0 ? 'up to ' . $recsLimit . ' per domain' : 'no limit per domain'), null],
+                ['Last updated', $updatedDisplay, null],
+            ],
+            'facts'  => [
+                'Sub-client Email' => $e($sub['email'] ?? ''),
+                'Domains'        => '<span class="dnsm-mono">' . $zoneNames . '</span>',
+                // SECOND-SERVICE-01
+                'Second service' => $second !== null
+                    ? "Same customer as sub-client #{$second}. It has no password: it opens only from WHMCS." : 'No',
+                'Server'         => $e($svc->params['serverhostname'] ?? ''),
+            ],
             // STAFF-VIEW-01: a link, until it is clicked.
-            'DNS records'            => PanelDnsResellerStaffView::html($svc->api, $params, $id, $_GET, self::dashboardUrl($params)),
-            'Server'                 => htmlspecialchars(
-                ($svc->params['serverhostname'] ?? ''),
-                ENT_QUOTES,
-                'UTF-8'
-            ),
-        ];
+            'more'    => '<div class="dnsm-rule"><h3>DNS records</h3>' . PanelDnsResellerStaffView::html($svc->api, $params, $id, $_GET, self::dashboardUrl($params)) . '</div>',
+            'version' => 'paneldnsreseller v' . $e($moduleVersion),
+        ])];
     }
 
     /** ADMIN-TAB-01 (v1.10.0): a failed lookup for staff, with what to do about it. */

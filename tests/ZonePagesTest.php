@@ -60,6 +60,43 @@ final class ZonePagesTest extends DnsPageCase
         return trim((string) self::dom($html)->evaluate('string(//*[@data-dnsm-message])'));
     }
 
+    // ── ZONE-HEAD-01 ─────────────────────────────────────────────────────────
+
+    /** Every page of a domain has the same tabs, one of them current, and only pages this domain has. */
+    public function test_every_page_of_a_domain_has_the_same_tabs(): void
+    {
+        $tabs = function (string $page): array {
+            $x = self::dom($this->get($page));
+            return [array_map(static fn ($a) => trim($a->textContent), iterator_to_array($x->query('//nav[contains(@class, "dnsm-tabs")]//a[not(@aria-current)]'))),
+                array_map(static fn ($a) => trim($a->textContent), iterator_to_array($x->query('//nav[contains(@class, "dnsm-tabs")]//a[@aria-current="page"]')))];
+        };
+        $t    = PanelDnsResellerLang::all();
+        $all  = ['records' => $t['records'], 'nameservers' => $t['nameservers'], 'email' => $t['email_service'], 'redirects' => $t['redirects'], 'history' => $t['history']];
+        $this->withHistory([]);
+        $this->withRedirects();
+        foreach ($all as $page => $name) $this->assertSame([array_values(array_diff($all, [$name])), [$name]], $tabs($page), $page);
+
+        // Not live yet: no email setup and no redirects, and the band says so.
+        \WHMCS\Cache\Store::clear();
+        $this->zone['provider_id'] = null;
+        $html = $this->get('nameservers');
+        $this->assertStringNotContainsString('customAction=email', $html);
+        $this->assertStringNotContainsString('customAction=redirects', $html);
+        $this->assertStringContainsString('data-s="warn"', $html);
+    }
+
+    /** The domain part of a name is dimmed, never lost: together they are still the whole name. */
+    public function test_a_name_is_shown_with_its_domain(): void
+    {
+        $this->records = [['id' => 5, 'name' => 'www', 'type' => 'A', 'content' => '192.0.2.7', 'ttl' => 300, 'comment' => null],
+            ['id' => 6, 'name' => '@', 'type' => 'A', 'content' => '192.0.2.8', 'ttl' => 300, 'comment' => null],
+            ['id' => 7, 'name' => 'a.example.com.b', 'type' => 'A', 'content' => '192.0.2.9', 'ttl' => 300, 'comment' => null]];
+        $html = str_replace('<wbr>', '', $this->get('records'));
+        $this->assertStringContainsString('<span class="dnsm-host">www</span><span class="dnsm-dim">.example.com</span>', $html);
+        $this->assertStringContainsString('<span class="dnsm-host">a.example.com.b</span><span class="dnsm-dim">.example.com</span>', $html);
+        $this->assertStringContainsString('<span class="dnsm-host">example.com</span>', $html);
+    }
+
     // ── ON-BEHALF-01 ─────────────────────────────────────────────────────────
 
     public function test_a_customers_own_changes_say_so_and_nothing_else_does(): void

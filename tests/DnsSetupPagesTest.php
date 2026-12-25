@@ -426,7 +426,7 @@ final class DnsSetupPagesTest extends DnsPageCase
     public function test_the_mail_server_field_belongs_to_microsoft(): void
     {
         $page = $this->get('email', ['zone' => '9', 'dnsmail' => 'google']);
-        $this->assertMatchesRegularExpression('/<div class="form-group" data-dnsm-mail="microsoft">\s*<label for="dnsm-mx">/', $page);
+        $this->assertMatchesRegularExpression('/<div class="form-group[^"]*" data-dnsm-mail="microsoft">\s*<label for="dnsm-mx">/', $page);
         $this->assertStringContainsString('name="dnsmail" value="microsoft"', $page);
         $this->assertStringContainsString("getAttribute('data-dnsm-mail')", (string) file_get_contents(__DIR__ . '/../modules/servers/paneldnsreseller/templates/client/dns.js'));
     }

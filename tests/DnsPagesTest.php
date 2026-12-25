@@ -392,7 +392,7 @@ final class DnsPagesTest extends TestCase
 
     public function test_the_record_total_is_not_compared_with_the_limit_of_one_domain(): void
     {
-        $html = strip_tags(self::overview([]));
+        $html = (string) preg_replace('/\s+/', ' ', strip_tags(self::overview([])));
         $this->assertStringContainsString('2 of 5 domains used. 111 records in total. Up to 100 records per domain.', $html);
         $this->assertStringNotContainsString('111 of 100', $html);
     }

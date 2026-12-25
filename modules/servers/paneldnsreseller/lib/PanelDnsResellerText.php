@@ -165,14 +165,14 @@ class PanelDnsResellerText
      */
     public static function zoneStatus(string $status): array
     {
-        [$key, $help] = match (strtolower($status)) {
-            'active'                  => ['status_active', ''],
-            'provisioning', 'pending' => ['status_setup', 'status_setup_help'],
-            'suspended'               => ['status_paused', 'status_paused_help'],
-            'deleted'                 => ['status_removed', 'status_removed_help'],
-            default                   => ['status_attention', 'status_attention_help'],
+        [$key, $help, $tone] = match (strtolower($status)) {
+            'active'                  => ['status_active', '', 'ok'],
+            'provisioning', 'pending' => ['status_setup', 'status_setup_help', 'warn'],
+            'suspended'               => ['status_paused', 'status_paused_help', 'mute'],
+            'deleted'                 => ['status_removed', 'status_removed_help', 'mute'],
+            default                   => ['status_attention', 'status_attention_help', 'bad'],
         };
-        return ['label' => PanelDnsResellerLang::t($key), 'help' => PanelDnsResellerLang::t($help)];
+        return ['label' => PanelDnsResellerLang::t($key), 'help' => PanelDnsResellerLang::t($help), 'tone' => $tone];
     }
 
     /** Why a record cannot be changed here; '' when it can (RECORD-LOCK-01). */

@@ -67,11 +67,19 @@ trait PanelDnsResellerZonePages
     {
         $id = (int) ($zone['id'] ?? 0);
         if ($id <= 0) return ['has_history' => false, 'has_redirects' => false, 'certificates' => [], 'lookups' => ''];
-        return [
-            'has_history'   => $this->offered('history', "/api/v1/zones/{$id}/changes", ['per_page' => 1]),
-            'has_redirects' => $live && $this->offered('redirects', '/api/v1/url-redirects', ['zone_id' => $id, 'per_page' => 1]),
+        return $this->zoneOffers($zone, $live) + [
             'certificates'  => $live ? $this->certificates($zone) : [],
             'lookups'       => $live ? $this->lookups($id) : '',
+        ];
+    }
+
+    /** @return array{has_history:bool, has_redirects:bool} */
+    private function zoneOffers(array $zone, bool $live): array
+    {
+        $id = (int) ($zone['id'] ?? 0);
+        return [
+            'has_history'   => $id > 0 && $this->offered('history', "/api/v1/zones/{$id}/changes", ['per_page' => 1]),
+            'has_redirects' => $id > 0 && $live && $this->offered('redirects', '/api/v1/url-redirects', ['zone_id' => $id, 'per_page' => 1]),
         ];
     }
 

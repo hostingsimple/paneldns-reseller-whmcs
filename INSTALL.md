@@ -123,7 +123,9 @@ The final path should be:
                 ├── PanelDnsResellerEmailSetup.php
                 ├── PanelDnsResellerSetupPages.php
                 ├── PanelDnsResellerZonePages.php
+                ├── PanelDnsResellerStaffCard.php
                 ├── PanelDnsResellerStaffView.php
+                ├── staff.css
                 ├── PanelDnsResellerMetrics.php
                 ├── EmbeddedDnsManager.php
                 ├── PanelDnsApi.php

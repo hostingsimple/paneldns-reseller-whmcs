@@ -27,7 +27,8 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   services, to the account owner and to users with the **Perform Single Sign-On**
   permission (v1.9.6)
 - **Your brand only** (v1.10.0) — the client area, its messages and downloaded files do not name
-  PanelDNS, and the pages use the classes of your own WHMCS theme, on phones too
+  PanelDNS, and the pages take the colours of your own WHMCS theme, light or dark, on phones too
+  (new look in v1.11.0)
 - **Add a domain with one click** (v1.10.0) — customers see their other active domains with an
   Add button, and find **Manage DNS** on each domain's page and in the service's quick actions
 - **Help with moving a domain** (v1.10.0) — copy the records it has now, set up Google Workspace or
@@ -218,6 +219,7 @@ modules/servers/paneldnsreseller/      ← what the release ZIP installs
     ├── EmbeddedDnsManager.php         in-WHMCS zone + record manager
     ├── PanelDnsResellerSetupPages.php copy records, email setup, nameservers
     ├── PanelDnsResellerZonePages.php  history and undo, redirects, certificates
+    ├── PanelDnsResellerStaffCard.php  the card on the service page (styles: staff.css)
     ├── PanelDnsResellerStaffView.php  domains and records for staff
     ├── PanelDnsResellerMetrics.php    counts for WHMCS Usage Billing
     ├── PanelDnsResellerRecord.php     a record from a form: fields, checks

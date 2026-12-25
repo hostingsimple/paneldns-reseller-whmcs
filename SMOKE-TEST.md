@@ -74,8 +74,8 @@ If the email is missing: verify the template exists at
 
 1. Open the service in WHMCS Admin → Clients → [test client] → Services
 2. Click the **PanelDNS** tab on the service detail page
-3. ✅ Expected: Sub-client ID, Status (Active), domains used/limit, the record total without a
-   limit bar, zone names panel
+3. ✅ Expected: one card with the sub-client ID, Status (Active), domains used/limit with a bar, the
+   record total without one, and the domain names
 4. Click **Show domains and records** → ✅ the same service page, now with the domains; click one →
    ✅ its records, no form or button to change them, and **Open in PanelDNS** opens the domain in
    your dashboard

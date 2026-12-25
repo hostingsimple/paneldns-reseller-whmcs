@@ -172,6 +172,17 @@ class PanelDnsEmbeddedDnsManager
     /** The variables every page needs, around its own. */
     private function page(string $template, array $vars): array
     {
+        if (in_array($template, ['zone-records', 'nameservers', 'email-setup', 'zone-redirects', 'zone-history', 'zone-scan'], true)) {
+            $vars += ['zone_head' => $this->zoneHead((array) $vars['zone'], $vars)];
+            // The part of each name before the domain, so the page can show the domain dimmed.
+            $tail = '.' . ($vars['zone']['name'] ?? '');
+            foreach (['rows', 'changes', 'redirects'] as $list) {
+                foreach (is_array($vars[$list] ?? null) ? $vars[$list] : [] as $i => $row) {
+                    $host = (string) ($row['host'] ?? '');
+                    $vars[$list][$i]['sub'] = strlen($tail) > 1 && str_ends_with($host, $tail) ? substr($host, 0, -strlen($tail)) : '';
+                }
+            }
+        }
         return [
             'templatefile' => 'templates/client/' . $template,
             'vars'         => $vars + [
@@ -196,6 +207,15 @@ class PanelDnsEmbeddedDnsManager
             'q'    => mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]/', '', mb_scrub($q, 'UTF-8'))), 0, 100),
             'page' => max(1, min(1000, (int) ($_GET['dnspage'] ?? 1))),
         ];
+    }
+
+    /** ZONE-HEAD-01 (v1.11.0): the band above every page of one domain: its status, and which pages it has. The offers are cached. */
+    private function zoneHead(array $zone, array $vars): array
+    {
+        $live  = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]);
+        $extra = isset($vars['has_history']) ? $vars : $this->zoneOffers($zone, $live);
+        return ($live ? PanelDnsResellerText::zoneStatus((string) ($zone['status'] ?? 'active')) : ['label' => self::t('not_live'), 'tone' => 'warn'])
+            + ['live' => $live, 'history' => $extra['has_history'], 'redirects' => $extra['has_redirects']];
     }
 
     /** SEARCH-01: what the template needs for "Page 2 of 5". */
