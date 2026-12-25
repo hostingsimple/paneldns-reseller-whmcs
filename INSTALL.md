@@ -213,16 +213,22 @@ but a customer who opens the DNS control panel may see that address.
 
 5. Still on Module Settings, configure the options:
 
+   > Five settings have new names since 1.10.1, and their values stay: **Domain Limit** was Zone
+   > Limit, **Max Records Per Domain** was Max Records Per Zone, **Add New Domains
+   > Automatically** was Auto-Create Zone on Domain Order, **Remove Expired Domains
+   > Automatically** was Auto-Delete Zone on Domain Expiry, and **Allow Domains Not in This
+   > Account** was Allow Zones for Domains Not in This Account.
+
    | Option | Recommended setting | Notes |
    |---|---|---|
-   | Zone Limit | `5` | How many DNS zones this plan allows |
-   | Max Records Per Zone | `100` | Record cap per zone |
+   | Domain Limit | `5` | How many domains this plan allows |
+   | Max Records Per Domain | `100` | How many records each domain can have |
    | Send Welcome Email | `Yes` | Emails the customer a link to their service and their nameservers. Needs the template of Step 5. Leave WHMCS's own **Welcome Email** (Details tab) at *None*, or the customer gets two emails |
    | NS1–NS4 Hostname | *(leave blank)* | Only needed for white-label nameservers |
    | SOA Email | *(leave blank)* | Only needed if you want a custom SOA contact email |
-   | Auto-Create Zone on Domain Order | `Yes` | Recommended — zones are created automatically when clients register domains, or a transfer completes |
-   | Auto-Delete Zone on Domain Expiry | `No` | Leave off unless you are sure clients don't need the data |
-   | Allow Zones for Domains Not in This Account | `No` | Off: clients can add zones only for domains Active on their own WHMCS account. Turn on only if they host domains registered elsewhere (see below) |
+   | Add New Domains Automatically | `Yes` | Recommended — domains are added automatically when clients register them, or a transfer completes |
+   | Remove Expired Domains Automatically | `No` | Leave off unless you are sure clients don't need the data |
+   | Allow Domains Not in This Account | `No` | Off: clients can add zones only for domains Active on their own WHMCS account. Turn on only if they host domains registered elsewhere (see below) |
    | Termination Grace Period (Days) | `0` | Days to keep a terminated customer's account and domains before they are deleted. 0 deletes at once |
    | Report Counts as Disk/Bandwidth Usage | `No` | Leave off unless you want zone and record counts in WHMCS's disk and bandwidth usage fields, which WHMCS labels MB. Skipped while Overages Billing is on for the product |
    | DNS Server ID | *(leave blank)* | Since 1.10.0. Blank uses your organisation's default DNS server |
@@ -243,7 +249,7 @@ but a customer who opens the DNS control panel may see that address.
    when the domain is added. A record that cannot be added does not stop the rest; the
    Activity Log says which one and why. Changing this setting does not change existing domains.
 
-   **Allow Zones for Domains Not in This Account** (since 1.9.5). All your customers
+   **Allow Domains Not in This Account** (since 1.9.5). All your customers
    share your nameservers, which answer from the most specific zone they hold. A zone for
    a name the customer does not own therefore takes over that name's DNS once the name
    points at your nameservers. With the option **off**, **Add Zone** accepts only a domain
@@ -259,11 +265,12 @@ but a customer who opens the DNS control panel may see that address.
 ### Optional: let customers choose their zone limit at checkout
 
 The module reads WHMCS Configurable Options before falling back to the product-level
-Zone Limit. To offer a "choose your plan size" dropdown at order time:
+Domain Limit. To offer a "choose your plan size" dropdown at order time:
 
 1. **Setup → Products/Services → Configurable Options → Create a New Group**
-2. Add an option named exactly **`Zone Limit`** (and optionally
-   **`Max Records Per Zone`**)
+2. Add an option named exactly **`Domain Limit`** (and optionally
+   **`Max Records Per Domain`**). The names before 1.10.1, `Zone Limit` and
+   `Max Records Per Zone`, still work
 3. Add the values customers can pick — e.g. `5`, `10`, `25`
 4. Link the option group to your product on its **Configurable Options** tab
 
@@ -433,12 +440,12 @@ You can sell zone-limit upgrades as WHMCS product addons:
    Zone Pack (+5)`, is **not** a zone pack and changes nothing.
 3. Link the addon to your PanelDNS product(s)
 
-The sub-client's zone limit is always the product's Zone Limit (or the customer's "Zone
+The sub-client's zone limit is always the product's Domain Limit (or the customer's "Zone
 Limit" Configurable Option) plus the zones of every **active** zone-pack addon on the
 service. The module sets it again whenever an addon is activated, unsuspended, suspended,
 terminated or cancelled, and on every package change, by running the module's Change
 Package through WHMCS. Repeating an event, or events arriving in a different order, gives
-the same limit. A product Zone Limit of 0 (inherit the org plan) stays 0.
+the same limit. A product Domain Limit of 0 (inherit the org plan) stays 0.
 
 Before 1.9.6 every addon on the service counted, with 5 zones when its name had no number,
 and the limit was adjusted rather than recomputed. Rename older zone-pack addons to the
@@ -455,7 +462,7 @@ When a client registers a domain later through WHMCS (via any registrar module),
 transfer to you completes, this module can automatically create a matching DNS zone in
 PanelDNS. The zone goes to the sub-client of that client's active service of this module.
 
-This feature is enabled by default via the **Auto-Create Zone on Domain Order**
+This feature is enabled by default via the **Add New Domains Automatically**
 product config option. No additional setup is required. The module registers two WHMCS
 hooks:
 
@@ -470,8 +477,8 @@ else's domain created its zone. Both hooks now also check that the domain is on 
 client's account (and not Cancelled, Fraud, Transferred Away or Expired). Otherwise they
 skip it and write an Activity Log entry.
 
-To also auto-delete zones when domains expire, set **Auto-Delete Zone on Domain
-Expiry** to `Yes` on the product. This is off by default because zone data may
+To also auto-delete zones when domains expire, set **Remove Expired Domains
+Automatically** to `Yes` on the product. This is off by default because zone data may
 still be useful to clients even after a domain expires.
 
 ---
@@ -487,8 +494,8 @@ have to set anything up.
    resolver, so the PHP function `dns_get_record` must be allowed there.
 2. **Set up email** for Google Workspace or Microsoft 365, with a preview.
 3. **Change the nameservers.** For a domain that is Active under **Domains** on the customer's own
-   account, one button changes them through the registrar module of the domain. **Allow Zones for
-   Domains Not in This Account** does not extend this to other names. The page shows by hand what
+   account, one button changes them through the registrar module of the domain. **Allow Domains
+   Not in This Account** does not extend this to other names. The page shows by hand what
    to enter when the domain was bought elsewhere, when it is not live on a DNS server yet, or when
    WHMCS cannot read its current nameservers.
 
@@ -653,8 +660,8 @@ screens and the client area only ever show a generic "could not connect" line.
 2. Extract it over your WHMCS root, overwriting `modules/servers/paneldnsreseller/`
 3. No database changes or WHMCS cache clearing needed
 4. **1.9.5:** clients can now add zones only for domains on their own WHMCS account. On
-   products whose customers host domains registered elsewhere, tick **Allow Zones for
-   Domains Not in This Account** (Step 4).
+   products whose customers host domains registered elsewhere, tick **Allow Domains
+   Not in This Account** (Step 4).
 5. **1.9.6:**
    - Only addons named `PanelDNS +N Zones` add zones. Rename other zone-pack addons
      (Step 9). Existing limits change on the next addon or package change of each service.
@@ -683,7 +690,7 @@ screens and the client area only ever show a generic "could not connect" line.
    - **Before you upgrade, check the names of your product addons (Step 9). Every addon whose
      name ends in `+N Zones` or `+N Domains` now adds N domains.** Up to 1.9.9 only `PanelDNS +N
      Zones` did.
-   - If customers choose **Zone Limit** or **Max Records Per Zone** at the order and one of the
+   - If customers choose **Domain Limit** or **Max Records Per Domain** at the order and one of the
      choices is text such as `No limit`, change its value to `unlimited` (Step 4). Other text now
      gives the product's limit, from the next package or addon change of the service.
    - The sign-in button of the server now opens your own PanelDNS. To see a customer's control
@@ -758,7 +765,7 @@ Sub-client IDs stored on services (`tblhosting.dedicatedip`) are not touched.
   PanelDNS and check your billing status. The module enters a 7-day grace period
   before blocking new provisioning.
 - **"Zone limit exceeded"** — your reseller org has hit its own zone ceiling. Upgrade
-  your PanelDNS plan or reduce the Zone Limit on your WHMCS product.
+  your PanelDNS plan or reduce the Domain Limit on your WHMCS product.
 - **"This client already has a PanelDNS account (sub-client #N) on service #M"** —
   PanelDNS allows one sub-client per email address in an organisation. Since 1.10.0 a second
   service of the same client gets its own account (see below), so you see this only when your
@@ -818,7 +825,7 @@ Changes** in PanelDNS.
 
 ### Zones not created on domain registration
 
-- Verify **Auto-Create Zone on Domain Order** is set to `Yes` on the product
+- Verify **Add New Domains Automatically** is set to `Yes` on the product
 - Confirm the WHMCS module log shows a `AfterRegistrarRegistration` hook firing
 - For a transfer, the zone is created only once WHMCS's domain sync cron marks the
   transfer completed (`DomainTransferCompleted`), not when it is ordered. Check that
@@ -869,7 +876,7 @@ The client sees one of the lines below. The full reason is in the **Activity Log
 (`PanelDNS: refused zone …`).
 
 - **"This domain isn't active on your account. Register or transfer it first."** The name is not a domain that
-  is Active under the client's **Domains**, and the product's **Allow Zones for Domains Not
+  is Active under the client's **Domains**, and the product's **Allow Domains Not
   in This Account** option is off. Either add the domain to the client's account, or tick
   the option if the product is meant for domains registered elsewhere.
 - **"The transfer of … has not finished yet."** The domain is on the account as Pending

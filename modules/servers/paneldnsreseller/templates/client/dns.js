@@ -15,6 +15,18 @@
     root.querySelectorAll('form[data-sent]').forEach(function (f) { f.removeAttribute('data-sent'); });
   });
 
+  // Email setup: a field that only one mail service needs is shown only for that one.
+  root.querySelectorAll('[data-dnsm-mail]').forEach(function (field) {
+    var services = field.closest('form').querySelectorAll('input[name=dnsmail]');
+    function show() {
+      field.hidden = !Array.prototype.some.call(services, function (s) {
+        return s.checked && s.value === field.getAttribute('data-dnsm-mail');
+      });
+    }
+    services.forEach(function (s) { s.addEventListener('change', show); });
+    show();
+  });
+
   // Explain the chosen record type, and ask for a priority only when it has one.
   var type = root.querySelector('#dnsm-type');
   if (!type || type.tagName !== 'SELECT') return;

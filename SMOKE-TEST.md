@@ -183,7 +183,7 @@ If the email is missing: verify the template exists at
 
 ## 11b — Zone ownership (v1.9.5)
 
-With **Allow Zones for Domains Not in This Account** off (the default):
+With **Allow Domains Not in This Account** off (the default):
 
 1. **Add a domain** with a name that is not on the test client's account
 2. ✅ Expected: "This domain isn't active on your account. Register or transfer it first."; nothing is created in

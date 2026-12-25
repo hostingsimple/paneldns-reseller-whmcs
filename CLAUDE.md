@@ -41,6 +41,7 @@
 | `1.9.8` | 2026-11-30 | Import cap counted in characters, invalid UTF-8 refused (IMPORT-CHARS-01); service notes: only the `[paneldns-nameservers]` block is replaced (NS-NOTES-02) |
 | `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
 | `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS; change history with undo, web redirects, certificate dates, second service per client, language files, usage metrics, staff view |
+| `1.10.1` | 2026-12-25 | Screen details: redirect columns, dates on one line, Microsoft field only for Microsoft 365 (dns.js, `data-dnsm-mail`), nameserver list; product settings and staff tab say "domains" (labels only; order options accept old and new names, OPTION-NAMES-01) |
 
 ## Overview
 
@@ -109,7 +110,7 @@ must prove the name is the client's:
   client (`$params['userid']`), exact lower-cased name, status `Active`. `Pending Transfer`
   is not ownership. `tblhosting.domain` (`$params['domain']`) is client-typed at order time
   and is never proof.
-- `configoption12` "Allow Zones for Domains Not in This Account" (yesno, default off) lifts
+- `configoption12` "Allow Domains Not in This Account" (yesno, default off) lifts
   that, but `overlapRefusal()` still refuses a name equal to, above or inside any zone whose
   `sub_client_id` is not this service's (org-level zones included). It pages every listing
   and fails closed on an error or a truncated listing. New options go last: WHMCS stores

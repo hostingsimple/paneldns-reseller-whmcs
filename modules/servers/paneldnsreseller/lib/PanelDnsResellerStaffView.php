@@ -90,7 +90,7 @@ final class PanelDnsResellerStaffView
             $rows[] = [
                 self::text($type),
                 self::text($r['name'] ?? ''),
-                '<span style="display:block;min-width:16em;word-break:break-all;">' . self::text(ltrim($value)) . '</span>',
+                '<span style="display:block;min-width:16em;overflow-wrap:anywhere;">' . self::text(ltrim($value)) . '</span>',
                 self::text($r['ttl'] ?? ''),
             ];
         }

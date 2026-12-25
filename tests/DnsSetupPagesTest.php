@@ -422,6 +422,15 @@ final class DnsSetupPagesTest extends DnsPageCase
         $this->assertStringNotContainsString('customAction=do-nameservers', $html);
     }
 
+    /** The field is there without JavaScript; dns.js hides it for another mail service. */
+    public function test_the_mail_server_field_belongs_to_microsoft(): void
+    {
+        $page = $this->get('email', ['zone' => '9', 'dnsmail' => 'google']);
+        $this->assertMatchesRegularExpression('/<div class="form-group" data-dnsm-mail="microsoft">\s*<label for="dnsm-mx">/', $page);
+        $this->assertStringContainsString('name="dnsmail" value="microsoft"', $page);
+        $this->assertStringContainsString("getAttribute('data-dnsm-mail')", (string) file_get_contents(__DIR__ . '/../modules/servers/paneldnsreseller/templates/client/dns.js'));
+    }
+
     /** @dataProvider checkProvider */
     public function test_does_the_domain_point_here(array|false $seen, string $says): void
     {
@@ -432,7 +441,10 @@ final class DnsSetupPagesTest extends DnsPageCase
 
         $this->post('do-ns-check');
         $this->assertSame(['example.com NS'], $this->asked);
-        $this->assertStringContainsString($says, $this->get('nameservers'));
+        $page = $this->get('nameservers');
+        $this->assertStringContainsString($says, $page);
+        // Each nameserver is an item of a list, not one line of names.
+        foreach ($seen ?: [] as $ns) $this->assertStringContainsString('<li>' . strtolower($ns) . '</li>', substr($page, (int) strpos($page, 'id="dnsm-check"')));
         $this->post('do-ns-check');
         $this->assertCount(1, $this->asked, 'the answer is kept');
         $this->assertSame($says === 'Yes, your domain points here.', str_contains($this->get('records'), 'Your domain points here.'));

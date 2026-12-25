@@ -69,7 +69,7 @@ function paneldnsreseller_MetaData(): array
         'ListAccountsUniqueIdentifierField'        => 'username',
         // FIX-M18: ListAccountsProductField tells WHMCS which config option
         // holds the identifying product field for the Sync tool. configoption1
-        // is Zone Limit — the primary plan discriminator for this module.
+        // is Domain Limit — the primary plan discriminator for this module.
         'ListAccountsProductField'                 => 'configoption1',
     ];
 }
@@ -77,17 +77,17 @@ function paneldnsreseller_MetaData(): array
 function paneldnsreseller_ConfigOptions(): array
 {
     return [
-        'Zone Limit' => [
+        'Domain Limit' => [
             'Type'        => 'text',
             'Size'        => 6,
             'Default'     => '5',
-            'Description' => 'Maximum zones this sub-client can create. 0 = inherit org plan limit.',
+            'Description' => 'The most domains one customer can have. PanelDNS calls a domain a zone and a customer a sub-client. 0 = the limit of your own PanelDNS plan.',
         ],
-        'Max Records Per Zone' => [
+        'Max Records Per Domain' => [
             'Type'        => 'text',
             'Size'        => 6,
             'Default'     => '100',
-            'Description' => 'Maximum DNS records per zone. 0 = inherit org plan limit.',
+            'Description' => 'The most DNS records each domain can have. 0 = the limit of your own PanelDNS plan.',
         ],
         'Send Welcome Email' => [
             'Type'        => 'yesno',
@@ -103,7 +103,7 @@ function paneldnsreseller_ConfigOptions(): array
             'Type'        => 'text',
             'Size'        => 32,
             'Default'     => '',
-            'Description' => 'Optional. Overrides the org-default NS hostname shown to this sub-client in the welcome email.',
+            'Description' => 'Optional. The first nameserver the customer sees in the welcome email, instead of your PanelDNS default.',
         ],
         'NS2 Hostname' => [
             'Type'        => 'text',
@@ -129,35 +129,35 @@ function paneldnsreseller_ConfigOptions(): array
             'Default'     => '',
             'Description' => 'SOA contact email shown in the welcome email. Defaults to the org\'s configured value.',
         ],
-        'Auto-Create Zone on Domain Order' => [
+        'Add New Domains Automatically' => [
             'Type'        => 'yesno',
             'Default'     => 'yes',
-            'Description' => 'When a domain on this client\'s account is registered, or its transfer completes, automatically create a matching DNS zone in PanelDNS.',
+            'Description' => 'When a domain on this client\'s account is registered, or its transfer completes, it is added to their DNS service automatically.',
         ],
-        'Auto-Delete Zone on Domain Expiry' => [
+        'Remove Expired Domains Automatically' => [
             'Type'        => 'yesno',
             'Default'     => 'no',
-            'Description' => 'When a domain is deleted or expires, remove the DNS zone. Disabled by default — enable only if you are sure clients do not need the zone data.',
+            'Description' => 'When a domain is deleted or expires, remove its DNS records from PanelDNS. Off by default. Turn it on only if you are sure customers do not need them.',
         ],
         // configoption11 — GRACE-01
         'Termination Grace Period (Days)' => [
             'Type'        => 'text',
             'Size'        => 4,
             'Default'     => '0',
-            'Description' => 'Days to wait before permanently deleting the sub-client after a WHMCS termination. 0 = delete immediately (default). During the grace period the sub-client is suspended in PanelDNS and removed nightly once the period expires.',
+            'Description' => 'Days to wait after a termination before the customer\'s DNS account and domains are deleted for good. 0 = delete at once (default). Until then the account is suspended in PanelDNS; the nightly run deletes it when the days are over.',
         ],
         // configoption12 — ZONE-OWN-02 (v1.9.5). WHMCS stores module options by position
         // (configoptionN), so inserting above it would shift the rest.
-        'Allow Zones for Domains Not in This Account' => [
+        'Allow Domains Not in This Account' => [
             'Type'        => 'yesno',
             'Default'     => 'no',
-            'Description' => 'Off (default): a customer can add a zone only for a domain that is Active on their own WHMCS account. On: any name, except one that is, contains or sits inside another customer\'s zone. A zone for a domain the customer does not own takes over its DNS once that domain points at your nameservers, so turn this on only if your customers bring domains registered elsewhere.',
+            'Description' => 'Off (default): a customer can add only a domain that is Active on their own WHMCS account. On: any name, except one that is, contains or sits inside another customer\'s domain. A domain the customer does not own is answered with their records once that domain points at your nameservers, so turn this on only if your customers bring domains registered elsewhere.',
         ],
         // configoption13 — USAGE-OPTIN-01 (v1.10.0).
         'Report Counts as Disk/Bandwidth Usage' => [
             'Type'        => 'yesno',
             'Default'     => 'no',
-            'Description' => 'Off (default): nothing is written. On: the daily usage update stores the zone count in the WHMCS disk usage field and the record count in the WHMCS bandwidth usage field. WHMCS shows both as MB, and other addons may read them as real disk and bandwidth. Services are skipped while Overages Billing is on for this product.',
+            'Description' => 'Off (default): nothing is written. On: the daily usage update stores the number of domains in the WHMCS disk usage field and the number of records in the WHMCS bandwidth usage field. WHMCS shows both as MB, and other addons may read them as real disk and bandwidth. Services are skipped while Overages Billing is on for this product.',
         ],
         // configoption14 — ZONE-SERVER-01 (v1.10.0).
         'DNS Server ID' => [

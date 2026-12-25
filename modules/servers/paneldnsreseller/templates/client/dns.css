@@ -14,6 +14,8 @@
 .dnsm-head h2 { margin: 0; }
 .dnsm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .dnsm form + .alert, .dnsm form + p, .dnsm [role=status] + form { margin-top: 16px; }
+/* A paragraph can be a section too: its line is as long as the others. */
+.dnsm p.dnsm-section { max-width: none; }
 .dnsm-section { border-top: 1px solid rgba(128, 128, 128, .35); padding-top: 20px; margin-top: 28px; }
 .dnsm-mono { font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
 .dnsm-list { list-style: none; margin: 0; padding: 0; }
@@ -52,6 +54,9 @@
   .dnsm .dnsm-actions-cell { text-align: right; width: 170px; }
   .dnsm .dnsm-name { width: 30%; }
   .dnsm .dnsm-value { width: 40%; }
+  .dnsm .dnsm-from { width: 26%; }
+  .dnsm .dnsm-to { width: 34%; }
+  .dnsm .dnsm-date { white-space: nowrap; }
   .dnsm td.dnsm-actions-cell .dnsm-actions { justify-content: flex-end; flex-wrap: nowrap; }
 }
 @media (max-width: 767px) {
