@@ -34,8 +34,8 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
 - **Your DNS control panel first** (v1.11.0) — **Open DNS control panel** is the main button on the service
   page, in its menu and on each domain's page, where it opens at that domain; **Quick edit** beside it
   opens the DNS pages inside WHMCS
-- **Help with moving a domain** (v1.10.0) — copy the records it has now, set up Google Workspace or
-  Microsoft 365 email with a preview, change its nameservers with one button when it is Active on
+- **Help with moving a domain** (v1.10.0) — copy the records it has now (20 at a time), set up
+  Google Workspace or Microsoft 365 email with a preview, change its nameservers with one button when it is Active on
   the customer's account, and see whether it points here yet
 - **A form for each record type** (v1.10.0) — separate fields for SRV, CAA, TLSA and SSHFP, ALIAS
   records, notes, and search in long lists; all of it works without JavaScript

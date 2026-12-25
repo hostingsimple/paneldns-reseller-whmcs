@@ -4,6 +4,27 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.11.1] — 2026-12-25
+
+Corrections to copying a domain's records and to email setup. No settings change, and nothing has to
+be done after the upgrade.
+
+### Fixed
+
+- **Copy records: a `*` record is copied once (SCAN-STAR-01).** With a `*` CNAME or a `*` TXT record, the list also
+  had a record for each email name that was asked about, such as `_dmarc` and `selector1._domainkey`.
+  With a `*` that has several addresses, it could have `www`, `mail` and others as records of their own,
+  because a DNS server may give the addresses in another order each time. A `*` TXT record is now in the
+  list itself.
+- **Email setup: one entry for the email service in the SPF record (SPF-QUALIFIER-01).** When the record had the
+  service with `?`, `~` or `-` in front, a second entry was added after it, which has no effect. The
+  entry is now replaced by the plain one.
+
+### Changed
+
+- **Copy records adds at most 20 records at a time (SCAN-LIMIT-01).** The page says how many are left, and they
+  stay ticked for the next press. PanelDNS's limit of calls per minute is shared by all your customers.
+
 ## [1.11.0] — 2026-12-25
 
 A new look for the customer's DNS pages and the staff parts of the service page, and **the main button

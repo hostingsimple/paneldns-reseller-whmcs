@@ -29,6 +29,9 @@ trait PanelDnsResellerSetupPages
     /** A copy stops after this many seconds; the rest stays in the list for the next press. */
     private static float $copySeconds = 20.0;
 
+    /** ... or after this many records: the smallest PanelDNS plan allows 60 calls a minute, for all customers together. */
+    private static int $copyRecords = 20;
+
     /** @return list<array>|null the zone's records, or null when they could not be read */
     private function zoneRecords(int $zoneId): ?array
     {
@@ -172,10 +175,10 @@ trait PanelDnsResellerSetupPages
 
         $name    = (string) ($zone['name'] ?? '');
         $end     = microtime(true) + self::$copySeconds;
-        $added   = $waiting = $left = 0;
+        $added   = $waiting = $left = $sent = 0;
         $refused = [];
         foreach ($pick as $i => $id) {
-            if (microtime(true) >= $end) {
+            if (microtime(true) >= $end || $sent >= self::$copyRecords) {
                 $left = count($pick) - $i;
                 break;
             }
@@ -187,6 +190,7 @@ trait PanelDnsResellerSetupPages
                 $refused[] = $label . ': ' . $state['why'];
                 continue;
             }
+            $sent++;
             $resp = $this->api->customerWrite('POST', "/api/v1/zones/{$zoneId}/records", PanelDnsResellerRecord::payload($row));
             if ($resp['ok']) {
                 (int) $resp['status'] === 202 ? $waiting++ : $added++;

@@ -506,9 +506,9 @@ Since 1.10.0 the DNS pages guide a customer who brings a domain that is already 
 have to set anything up.
 
 1. **Copy the records.** The module asks DNS for about 40 common names of the domain and shows what
-   it finds. The customer ticks what to add. DNS cannot list every record, and the page says so:
-   records with unusual names are missing. Your WHMCS server does the lookup with its own DNS
-   resolver, so the PHP function `dns_get_record` must be allowed there.
+   it finds. The customer ticks what to add, at most 20 records at a
+   time. DNS cannot list every record, and the page says so: records with unusual names are missing.
+   Your WHMCS server does the lookup with its own DNS resolver, so the PHP function `dns_get_record` must be allowed there.
 2. **Set up email** for Google Workspace or Microsoft 365, with a preview.
 3. **Change the nameservers.** For a domain that is Active under **Domains** on the customer's own
    account, one button changes them through the registrar module of the domain. **Allow Domains

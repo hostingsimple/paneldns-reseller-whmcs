@@ -23,7 +23,7 @@ final class PanelDnsResellerLookup
 {
     /** No new lookup starts after this many seconds. */
     const SECONDS      = 8.0;
-    const MAX_LOOKUPS  = 110;
+    const MAX_LOOKUPS  = 111;
     const MAX_ROWS     = 50;
     const MAX_EXTRA    = 10;
     const MAX_FAILURES = 3;
@@ -90,9 +90,8 @@ final class PanelDnsResellerLookup
     {
         $s    = new self($domain, self::SECONDS);
         $rows = [];
-        $add  = function (?array $found) use (&$rows): bool {
+        $add  = function (?array $found) use (&$rows): void {
             foreach ($found ?? [] as $r) $rows[$r['name'] . ' ' . $r['type'] . ' ' . $r['priority'] . ' ' . $r['content']] ??= $r;
-            return (bool) $found;
         };
 
         foreach (['A', 'AAAA', 'MX', 'TXT', 'CAA'] as $type) $add($s->ask('@', $type));
@@ -102,7 +101,15 @@ final class PanelDnsResellerLookup
         $any      = 'dns-check-' . bin2hex(random_bytes(6));
         $wildcard = $s->host($any);
         $add(array_map(static fn (array $r) => ['name' => '*'] + $r, $wildcard));
-        $same = static fn (array $list): array => array_map(static fn (array $r) => $r['type'] . ' ' . $r['content'], $list);
+        // A "*" CNAME answers for text records too; without one, "*" can have texts of its own.
+        $texts = ($wildcard[0]['type'] ?? '') === 'CNAME' ? $wildcard : ($s->ask($any, 'TXT') ?? []);
+        $add(array_map(static fn (array $r) => ['name' => '*'] + $r, $texts));
+        // Sorted: a DNS server can give the same records in another order each time.
+        $same = static function (array $list): array {
+            $out = array_map(static fn (array $r) => $r['type'] . ' ' . $r['content'], $list);
+            sort($out);
+            return $out;
+        };
 
         $queue = self::HOSTS;
         $extra = 0;
@@ -118,7 +125,8 @@ final class PanelDnsResellerLookup
         };
         foreach (self::SERVICES as $name) $add($s->ask($name, 'SRV'));
         foreach (self::TEXTS as $name) {
-            if (!$add($s->ask($name, 'CNAME'))) $add($s->ask($name, 'TXT'));
+            $found = $s->ask($name, 'CNAME') ?: ($s->ask($name, 'TXT') ?? []);
+            if ($texts === [] || $same($found) !== $same($texts)) $add($found);
         }
         $follow();
         for ($i = 0; $i < count($queue); $i++) {

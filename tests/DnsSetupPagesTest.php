@@ -138,6 +138,36 @@ final class DnsSetupPagesTest extends DnsPageCase
         $this->assertSame([['*', '198.51.100.1'], ['www', '198.51.100.7']], array_map(static fn ($r) => [$r['name'], $r['content']], $rows));
     }
 
+    /** @return list<string> "name TYPE content" of what a lookup of example.com finds, sorted */
+    private static function found(\Closure $resolver): array
+    {
+        PanelDnsResellerLookup::$resolver = $resolver;
+        $rows = array_map(static fn (array $r) => "{$r['name']} {$r['type']} {$r['content']}", PanelDnsResellerLookup::scan('example.com')['rows']);
+        sort($rows);
+        return $rows;
+    }
+
+    public function test_a_star_cname_is_copied_once_and_not_for_the_email_names(): void
+    {
+        $this->assertSame(['* CNAME host.example.net'], self::found(static fn (string $name, string $type) =>
+            $type === 'CNAME' && $name !== 'example.com' ? [['type' => 'CNAME', 'target' => 'host.example.net']] : []));
+    }
+
+    public function test_a_star_text_is_copied_once_and_a_text_of_its_own_is_still_found(): void
+    {
+        $this->assertSame(['* TXT v=spf1 -all', '_dmarc TXT v=DMARC1; p=none'], self::found(static fn (string $name, string $type) =>
+            $type === 'TXT' && $name !== 'example.com' ? [['type' => 'TXT', 'txt' => $name === '_dmarc.example.com' ? 'v=DMARC1; p=none' : 'v=spf1 -all']] : []));
+    }
+
+    public function test_a_star_with_several_addresses_is_recognised_in_any_order(): void
+    {
+        $turn = 0;
+        $this->assertSame(['* A 198.51.100.1', '* A 198.51.100.2'], self::found(static function (string $name, string $type) use (&$turn) {
+            $two = [['type' => 'A', 'ip' => '198.51.100.1'], ['type' => 'A', 'ip' => '198.51.100.2']];
+            return $type === 'A' && $name !== 'example.com' ? ($turn++ % 2 ? array_reverse($two) : $two) : [];
+        }));
+    }
+
     public function test_the_lookup_stops_in_time_and_when_nobody_answers(): void
     {
         $now = 0.0;
@@ -179,6 +209,22 @@ final class DnsSetupPagesTest extends DnsPageCase
         $this->assertCount(1, $this->sent());
         $this->assertStringContainsString('8 not tried yet', $html);
         $this->assertStringNotContainsString('SQLSTATE', $html);
+    }
+
+    public function test_one_press_adds_twenty_records_at_most_and_the_next_press_the_rest(): void
+    {
+        $this->dns = ['example.com TXT' => array_map(static fn (int $i) => ['type' => 'TXT', 'txt' => "text-{$i}"], range(1, 45))];
+        $form = self::form($this->look(), 'do-scan-add');
+        $this->assertCount(45, $form['pick']);
+        foreach ([[20, 25], [40, 5]] as [$sent, $left]) {
+            $html = $this->post('do-scan-add', $form);
+            $this->assertCount($sent, $this->sent());
+            $this->assertStringContainsString("{$left} not tried yet", $html);
+            $form = self::form($html, 'do-scan-add');
+            $this->assertCount($left, $form['pick'], 'the rest is still ticked');
+        }
+        $this->post('do-scan-add', $form);
+        $this->assertCount(45, array_unique(array_column($this->sent(), 'content')));
     }
 
     // ── Email setup ──────────────────────────────────────────────────────────
@@ -273,6 +319,10 @@ final class DnsSetupPagesTest extends DnsPageCase
         return [
             'quoted, before -all'  => [[$t('"v=spf1 mx " "-all"')], 'v=spf1 mx include:_spf.google.com -all', ''],
             'before a redirect'    => [[$t('v=spf1 redirect=x.test')], 'v=spf1 include:_spf.google.com redirect=x.test', ''],
+            'there as neutral'     => [[$t('v=spf1 ?include:_spf.google.com mx ~all')], 'v=spf1 include:_spf.google.com mx ~all', ''],
+            'there as soft fail'   => [[$t('v=spf1 mx ~Include:_spf.google.com -all')], 'v=spf1 mx include:_spf.google.com -all', ''],
+            'there as fail'        => [[$t('v=spf1 -include:_spf.google.com ~all')], 'v=spf1 include:_spf.google.com ~all', ''],
+            'there with a plus'    => [[$t('v=spf1 +include:_spf.google.com ~all')], null, 'may already send'],
             'there already'        => [[$t('v=spf1 include:_spf.google.com ~all')], null, 'may already send'],
             'two of them'          => [[$t('v=spf1 a ~all'), $t('v=spf1 mx ~all')], null, 'more than one SPF record'],
             'the old SPF type'     => [[['type' => 'SPF', 'content' => 'v=spf1 a ~all']], null, 'an old kind of it'],
