@@ -71,6 +71,8 @@
 .dnsm-nav a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 10px; border-radius: 8px; color: inherit !important; text-decoration: none !important; opacity: .84; }
 .dnsm-nav a:hover { background: var(--d-fill); opacity: 1; }
 .dnsm-nav .dnsm-last { margin-left: auto; }
+/* PANEL-FIRST-01: the way to the control panel looks like a button on every page. */
+.dnsm-nav .dnsm-last a { justify-content: center; padding: 6px 14px; font-weight: 600; opacity: 1; box-shadow: inset 0 0 0 1px var(--d-accent); } .dnsm-nav .dnsm-last .dnsm-i { color: var(--d-accent); }
 .dnsm-nav a[aria-current] { font-weight: 700; opacity: 1; }
 .dnsm-nav a[aria-current] .dnsm-i { color: var(--d-accent); }
 
@@ -255,7 +257,7 @@
   .dnsm-hero-text { flex-basis: 180px; }
   /* One row that slides sideways, so the page itself starts higher up. */
   .dnsm-tabs { padding: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; } .dnsm-tabs ul { flex-wrap: nowrap; } .dnsm-tabs li { flex: none; } .dnsm-tabs a { padding: 8px 12px; } .dnsm-tabs a:focus-visible { outline-offset: -3px; }
-  .dnsm-nav .dnsm-last { margin-left: 0; }
+  .dnsm-nav .dnsm-last { flex: 1 1 100%; margin: 4px 0 0 10px; } .dnsm-nav .dnsm-last a { width: 100%; }
   .dnsm-verdict { flex-wrap: nowrap; padding: 16px; gap: 12px; } .dnsm-verdict > .dnsm-i { width: 26px; height: 26px; }
   .dnsm .dnsm-submit .btn { flex: 1 1 100%; }
   .dnsm .dnsm-check { padding: 8px 0; margin-bottom: 4px; }

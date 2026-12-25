@@ -6,12 +6,22 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ## [1.11.0] — 2026-12-25
 
-A new look for the customer's DNS pages and the staff parts of the service page. What the pages can
-do has not changed: no settings change and nothing has to be done after the upgrade. If you
-changed the module's templates, make your changes again in the new ones.
+A new look for the customer's DNS pages and the staff parts of the service page, and **the main button
+for customers is now "Open DNS control panel"**. What the pages can do has not changed, and no
+settings change. If you changed the module's templates, make your changes again in the new ones.
+
+**Before you upgrade:** more customers will now see the address of your DNS control panel. If you have
+not set up your own portal address, do it first (INSTALL.md, Step 3).
 
 ### Changed
 
+- **The DNS control panel comes first (PANEL-FIRST-01).** On the service page, in its menu and on each domain's
+  page in WHMCS, **Open DNS control panel** is the main button. The DNS pages inside WHMCS are the
+  second one, **Quick edit** (was Manage DNS); nothing in them was removed. From a domain's page the panel
+  opens at that domain, or offers to add it when it is not there yet.
+- Every DNS page inside WHMCS has a button to the control panel, on a phone too. When the panel cannot be
+  opened, the message offers Quick edit.
+- Who may see the buttons has not changed, and links in bookmarks and emails keep working.
 - **Customer pages.** A band at the top names the domain, says how it is doing and has the main
   button. Below it, one row of tabs leads to every page the domain has: records, nameservers, email
   setup, redirects and history. Records, redirects and changes read as "what, name, value"

@@ -553,8 +553,11 @@ class PanelDnsEmbeddedDnsManager
      * MANAGE-DNS-01 (v1.10.0): ?customAction=domain&dnsdomain=example.com, the link from
      * the customer's domain page. Shows that domain's records, or the add page with the
      * name filled in when it is not here yet. Only this customer's zones are looked at.
+     *
+     * PANEL-FIRST-01 (v1.11.0): with $portal, a domain that is here opens in the DNS control
+     * panel instead. One that is not gets the same add page.
      */
-    private function renderDomain(): array
+    private function renderDomain(bool $portal = false): array
     {
         $name = strtolower(trim(is_string($_GET['dnsdomain'] ?? null) ? $_GET['dnsdomain'] : ''));
         if (!self::validName($name)) return $this->renderZonesList();
@@ -566,7 +569,8 @@ class PanelDnsEmbeddedDnsManager
         foreach ($resp['data'] as $z) {
             if (is_array($z) && strtolower((string) ($z['name'] ?? '')) === $name
                 && (int) ($z['sub_client_id'] ?? 0) === $this->subClientId) {
-                return $this->renderRecords((int) ($z['id'] ?? 0));
+                $zoneId = (int) ($z['id'] ?? 0);
+                return $portal ? $this->signInToZone($zoneId) : $this->renderRecords($zoneId);
             }
         }
         return $this->withFlash('info', self::t('not_here_yet', ['name' => $name]), $this->renderZoneCreate($name));

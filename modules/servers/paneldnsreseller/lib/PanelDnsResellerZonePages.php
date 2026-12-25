@@ -604,18 +604,29 @@ trait PanelDnsResellerZonePages
      * A sign-in link that opens this domain. The zone was just checked to be this customer's;
      * PanelDNS checks it against the sub-client again. The link works once, for a minute, so
      * it is made when it is clicked and used exactly as it came.
+     *
+     * PANEL-FIRST-01 (v1.11.0): the link on WHMCS's own domain page has the domain's name
+     * (dnsdomain) instead of the zone.
      */
     private function openPortal(): array
     {
+        if (!isset($_GET['zone']) && isset($_GET['dnsdomain'])) return $this->renderDomain(true);
+
         $zoneId = (int) ($_GET['zone'] ?? 0);
         if ($zoneId <= 0 || !$this->fetchOwnZone($zoneId)) {
             return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
+        return $this->signInToZone($zoneId);
+    }
+
+    /** The sign-in itself. $zoneId was just checked to be this customer's. */
+    private function signInToZone(int $zoneId): array
+    {
         $resp = $this->api->mintSubClientSsoToken($this->subClientId, $zoneId);
         $url  = $resp['ok'] && is_array($resp['data']) ? (string) ($resp['data']['login_url'] ?? '') : '';
         if ($url === '') {
             $this->apiError($resp); // the reason, for the module log
-            return $this->withFlash('error', self::t('login_failed'), $this->renderRecords($zoneId));
+            return $this->withFlash('error', self::t('login_failed') . ' ' . self::t('login_failed_here'), $this->renderRecords($zoneId));
         }
         return $this->page('sso-redirect', ['redirect_url' => $url]);
     }

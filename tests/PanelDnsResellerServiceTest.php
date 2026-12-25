@@ -446,6 +446,15 @@ final class PanelDnsResellerServiceTest extends TestCase
         $r = PanelDnsResellerService::clientSso($params);
         $this->assertFalse($r['success']);
         $this->assertSame(PanelDnsResellerLang::t('login_failed'), $r['errorMsg']);
+
+        // PANEL-FIRST-01: a customer is told how to carry on; staff have no Quick edit.
+        $clientArea = new \ReflectionProperty(PanelDnsResellerLang::class, 'clientArea');
+        $clientArea->setValue(null, true);
+        try {
+            $this->assertStringEndsWith(' Until then, use Quick edit.', PanelDnsResellerService::clientSso($params)['errorMsg']);
+        } finally {
+            $clientArea->setValue(null, null);
+        }
     }
 
     public function test_welcome_email_passes_customvars_as_an_array(): void

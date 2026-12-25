@@ -12,8 +12,9 @@
             </div>
             {if !$service_suspended && $paneldns_status != 'suspended' && $paneldns_sub_client_id && $paneldns_can_manage}
                 <div class="dnsm-actions">
-                    <a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}&amp;customAction=zones#dns-manager">{$dns_t.manage_dns|escape}<span class="dnsm-i dnsm-i-arrow" aria-hidden="true"></span></a>
-                    <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}&amp;customAction=sso"><span class="dnsm-i dnsm-i-out" aria-hidden="true"></span>{$dns_t.open_portal|escape}</a>
+                    {* PANEL-FIRST-01: the control panel first, the pages in WHMCS second. *}
+                    <a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}&amp;customAction=sso">{$dns_t.open_portal|escape}<span class="dnsm-i dnsm-i-out" aria-hidden="true"></span></a>
+                    <a class="btn btn-default" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}&amp;customAction=zones#dns-manager"><span class="dnsm-i dnsm-i-edit" aria-hidden="true"></span>{$dns_t.quick_edit|escape}</a>
                 </div>
             {/if}
         </div>
@@ -25,6 +26,9 @@
     {if $paneldns_error}
         <div class="alert alert-danger" role="alert">
             <p>{$paneldns_error|escape}</p>
+            {if $paneldns_quick_edit}
+                <a class="btn btn-primary btn-sm" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}&amp;customAction=zones#dns-manager"><span class="dnsm-i dnsm-i-edit" aria-hidden="true"></span>{$dns_t.quick_edit|escape}</a>
+            {/if}
             <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$serviceid|escape}#dns-manager"><span class="dnsm-i dnsm-i-sync" aria-hidden="true"></span>{$dns_t.try_again|escape}</a>
         </div>
     {/if}

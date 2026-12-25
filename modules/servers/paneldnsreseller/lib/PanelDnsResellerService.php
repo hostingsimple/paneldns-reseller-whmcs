@@ -1122,7 +1122,10 @@ class PanelDnsResellerService
             $resp = $svc->api->mintSubClientSsoToken($id);
             if (!$resp['ok'] || empty($resp['data']['login_url'])) {
                 // ERR-LEAK-01 (v1.9.6): the client sees this; no 0/5xx detail.
-                return ['success' => false, 'errorMsg' => PanelDnsEmbeddedDnsManager::clientError($resp, PanelDnsResellerLang::t('login_failed'), 'clientSso')];
+                $msg = PanelDnsEmbeddedDnsManager::clientError($resp, PanelDnsResellerLang::t('login_failed'), 'clientSso');
+                // PANEL-FIRST-01: a customer can carry on in WHMCS; staff have no Quick edit.
+                if (PanelDnsResellerLang::inClientArea()) $msg .= ' ' . PanelDnsResellerLang::t('login_failed_edit');
+                return ['success' => false, 'errorMsg' => $msg];
             }
             // SSO-REDIRECT-01 (v1.9.3): WHMCS reads the target from 'redirectTo'
             // (developers.whmcs.com/provisioning-modules/single-sign-on/). Up to 1.9.2 this
@@ -2038,7 +2041,7 @@ class PanelDnsResellerService
             $vars += array_fill_keys([
                 'paneldns_sub_client_id', 'paneldns_can_manage', 'paneldns_manage_reason', 'paneldns_notice',
                 'service_suspended', 'paneldns_status', 'paneldns_usage', 'paneldns_limits', 'paneldns_error',
-                'paneldns_nameservers', 'paneldns_zones_health',
+                'paneldns_nameservers', 'paneldns_zones_health', 'paneldns_quick_edit',
             ], null);
         }
         $vars['ui_css'] = self::asset('dns.css');
@@ -2125,7 +2128,9 @@ class PanelDnsResellerService
             return [
                 'templatefile' => 'templates/client/overview',
                 'vars'         => [
-                    'paneldns_error'       => PanelDnsResellerLang::t('login_failed'),
+                    // PANEL-FIRST-01: the pages in WHMCS are the way to carry on.
+                    'paneldns_error'       => PanelDnsResellerLang::t('login_failed') . ($id ? ' ' . PanelDnsResellerLang::t('login_failed_edit') : ''),
+                    'paneldns_quick_edit'  => (bool) $id,
                     'paneldns_nameservers' => [],
                 ],
             ];

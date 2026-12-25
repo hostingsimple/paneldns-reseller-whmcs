@@ -165,7 +165,8 @@ add_hook('DailyCronJob', 1, function () {
 });
 
 /**
- * MANAGE-DNS-01 (v1.10.0): "Manage DNS" on the customer's domain page and in its menu.
+ * MANAGE-DNS-01 (v1.10.0): the DNS links on the customer's domain page and in its menu.
+ * PANEL-FIRST-01 (v1.11.0): "Open DNS control panel" first, then "Quick edit".
  * Customers look for DNS under Domains, not under the DNS product. No API call here: the
  * link opens the DNS service's page, which checks the domain, the service and the user.
  *
@@ -180,8 +181,10 @@ add_hook('ClientAreaDomainDetailsOutput', 1, function (array $vars) {
         if ($link === null) return '';
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         PanelDnsResellerLang::forClient([], $client);
-        return '<p><a class="btn btn-default btn-outline-primary" href="' . $e($link['url']) . '">'
-            . $e(PanelDnsResellerLang::t('manage_dns_for', ['name' => $link['domain']])) . '</a></p>';
+        return '<p><a class="btn btn-primary" href="' . $e($link['portal_url']) . '">'
+            . $e(PanelDnsResellerLang::t('open_portal')) . '</a> '
+            . '<a class="btn btn-default btn-outline-primary" href="' . $e($link['url']) . '">'
+            . $e(PanelDnsResellerLang::t('quick_edit')) . '</a></p>';
     } catch (\Throwable $e) {
         logActivity('PanelDNS domain page hook error (' . get_class($e) . ')');
         return '';
@@ -189,7 +192,7 @@ add_hook('ClientAreaDomainDetailsOutput', 1, function (array $vars) {
 });
 
 /**
- * MANAGE-DNS-01: the same link in the domain page's side menu.
+ * MANAGE-DNS-01: the same links in the domain page's side menu.
  * https://developers.whmcs.com/themes/sidebars/ — a missing panel is null, so on a theme
  * without this one nothing is added.
  */
@@ -205,7 +208,8 @@ add_hook('ClientAreaPrimarySidebar', 1, function ($sidebar) {
             : null;
         if ($link === null) return;
         PanelDnsResellerLang::forClient([], (int) $client->id);
-        $panel->addChild('Manage DNS')->setLabel(PanelDnsResellerLang::t('manage_dns'))->setUri($link['url'])->setOrder(100);
+        $panel->addChild('DNS Control Panel')->setLabel(PanelDnsResellerLang::t('open_portal'))->setUri($link['portal_url'])->setOrder(100);
+        $panel->addChild('Manage DNS')->setLabel(PanelDnsResellerLang::t('quick_edit'))->setUri($link['url'])->setOrder(101);
     } catch (\Throwable $e) {
         logActivity('PanelDNS domain menu hook error (' . get_class($e) . ')');
     }

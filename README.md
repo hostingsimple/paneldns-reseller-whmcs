@@ -30,7 +30,10 @@ your [PanelDNS](https://paneldns.com) reseller account — no manual steps requi
   PanelDNS, and the pages take the colours of your own WHMCS theme, light or dark, on phones too
   (new look in v1.11.0)
 - **Add a domain with one click** (v1.10.0) — customers see their other active domains with an
-  Add button, and find **Manage DNS** on each domain's page and in the service's quick actions
+  Add button
+- **Your DNS control panel first** (v1.11.0) — **Open DNS control panel** is the main button on the service
+  page, in its menu and on each domain's page, where it opens at that domain; **Quick edit** beside it
+  opens the DNS pages inside WHMCS
 - **Help with moving a domain** (v1.10.0) — copy the records it has now, set up Google Workspace or
   Microsoft 365 email with a preview, change its nameservers with one button when it is Active on
   the customer's account, and see whether it points here yet

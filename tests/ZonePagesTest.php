@@ -592,6 +592,18 @@ final class ZonePagesTest extends DnsPageCase
         $this->assertSame('https://dns.acme.test/sso?token=a&zone=9', self::dom($html)->query('//a[@rel="noreferrer"]')->item(0)->getAttribute('href'));
     }
 
+    public function test_every_page_has_the_way_to_the_control_panel(): void
+    {
+        foreach (glob(__DIR__ . '/../modules/servers/paneldnsreseller/templates/client/*.tpl') as $file) {
+            $name = basename($file, '.tpl');
+            if (in_array($name, ['overview', 'sso-redirect'], true)) continue; // its main button; the way itself
+            $this->assertMatchesRegularExpression('/<li class="dnsm-last"><a href="[^"]*customAction=(portal&amp;zone=|sso)/', (string) file_get_contents($file), $name);
+        }
+        $this->assertStringContainsString('customAction=sso', $this->get('zones'));
+        $this->assertStringContainsString('customAction=portal&amp;zone=9', $this->get('zone-import'));
+        $this->assertStringContainsString('customAction=portal&amp;zone=9', $this->get('zone-delete'));
+    }
+
     public function test_no_link_for_another_customers_domain_and_a_failure_stays_on_the_page(): void
     {
         $this->get('portal', ['zone' => '8']);

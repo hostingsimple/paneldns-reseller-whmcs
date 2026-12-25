@@ -5,7 +5,7 @@ use WHMCS\Authentication\CurrentUser;
 use WHMCS\Database\Capsule;
 
 /**
- * MANAGE-DNS-01 (v1.10.0): "Manage DNS" on the customer's domain page, in its menu and in
+ * MANAGE-DNS-01 (v1.10.0), PANEL-FIRST-01 (v1.11.0): the DNS control panel, then "Quick edit", on the customer's domain page, in its menu and in
  * the client home's service list.
  *
  * @covers \PanelDnsResellerHooks
@@ -48,6 +48,7 @@ final class ManageDnsLinkTest extends TestCase
     public function test_the_link_opens_the_domain_in_the_dns_service(): void
     {
         $this->assertSame([
+            'portal_url' => 'clientarea.php?action=productdetails&id=500&customAction=portal&dnsdomain=example.com#dns-manager',
             'url' => 'clientarea.php?action=productdetails&id=500&customAction=domain&dnsdomain=example.com#dns-manager',
             'domain' => 'example.com', 'service_id' => 500,
         ], PanelDnsResellerHooks::manageLinkForDomain(7, 3));
@@ -98,8 +99,9 @@ final class ManageDnsLinkTest extends TestCase
     {
         $this->domain->domain = 'a"b<i>.com';
         $html = self::hook('ClientAreaDomainDetailsOutput')(['domain' => (object) ['id' => 3, 'userid' => 7]]);
-        $this->assertStringContainsString('id=500&amp;customAction=domain', $html);
-        $this->assertStringContainsString('Manage DNS for a&quot;b&lt;i&gt;.com', $html);
+        // The control panel first, as the main button; Quick edit beside it.
+        $this->assertMatchesRegularExpression('~^<p><a class="btn btn-primary" href="[^"]*id=500&amp;customAction=portal&amp;dnsdomain=a%22b%3Ci%3E\.com#dns-manager">Open DNS control panel</a> '
+            . '<a class="btn btn-default[^"]*" href="[^"]*customAction=domain&amp;dnsdomain=[^"]*">Quick edit</a></p>$~', $html);
         $this->assertStringNotContainsString('<i>', $html);
 
         $this->assertSame('', self::hook('ClientAreaDomainDetailsOutput')(['domain' => (object) ['id' => 3, 'userid' => 9]]));
@@ -114,8 +116,10 @@ final class ManageDnsLinkTest extends TestCase
             {
                 return $this->children[$n] = new class {
                     public string $uri = '';
-                    public function setLabel($l) { return $this; }
-                    public function setOrder($o) { return $this; }
+                    public string $label = '';
+                    public int $order = 0;
+                    public function setLabel($l) { $this->label = $l; return $this; }
+                    public function setOrder($o) { $this->order = $o; return $this; }
                     public function setUri($u) { $this->uri = $u; return $this; }
                 };
             }
@@ -131,36 +135,81 @@ final class ManageDnsLinkTest extends TestCase
 
         $_GET = ['action' => 'domaindetails', 'id' => '3'];
         self::hook('ClientAreaPrimarySidebar')($sidebar);
-        $this->assertStringContainsString('dnsdomain=example.com', $panel->children['Manage DNS']->uri);
+        $this->assertStringContainsString('customAction=portal&dnsdomain=example.com', $panel->children['DNS Control Panel']->uri);
+        $this->assertStringContainsString('customAction=domain&dnsdomain=example.com', $panel->children['Manage DNS']->uri, 'themes know this name');
+        $this->assertSame(['Open DNS control panel', 'Quick edit'], array_column($panel->children, 'label'));
+        $this->assertLessThan($panel->children['Manage DNS']->order, $panel->children['DNS Control Panel']->order);
 
         // A theme without this panel: nothing happens.
         self::hook('ClientAreaPrimarySidebar')(new class { public function getChild(string $n) { return null; } });
         CurrentUser::reset();
     }
 
-    public function test_the_home_page_action_points_at_the_dns_pages(): void
+    public function test_the_quick_actions_offer_the_control_panel_first(): void
     {
+        $sso = 'https://billing.test/clientarea.php?action=productdetails&id=500&customAction=sso#dns-manager';
         $url = PanelDnsEmbeddedDnsManager::absolutePageUrl(500, 'zones');
         $this->assertSame('https://billing.test/clientarea.php?action=productdetails&id=500&customAction=zones#dns-manager', $url);
 
         $actions = paneldnsreseller_CustomActions(['serviceid' => 500]);
-        $this->assertCount(1, $actions);
-        [$id, $label, $run] = $actions[0]->args;
-        $this->assertSame(['managedns', 'Manage DNS'], [$id, $label]);
-        $this->assertSame(['success' => true, 'redirectTo' => $url], $run());
+        $this->assertCount(2, $actions);
+        $seen = [];
+        foreach ([0, 1] as $i) {
+            [$id, $label, $run, , $permissions] = $actions[$i]->args;
+            $seen[] = [$id, $label, $run()];
+            $this->assertSame([PanelDnsResellerService::MANAGE_PERMISSION], $permissions);
+        }
+        // Our own page signs in, so a failure can offer Quick edit.
+        $this->assertSame([
+            ['dnspanel', 'Open DNS control panel', ['success' => true, 'redirectTo' => $sso]],
+            ['managedns', 'Quick edit', ['success' => true, 'redirectTo' => $url]],
+        ], $seen);
+        $this->assertCount(0, paneldnsreseller_CustomActions([]));
     }
 
     // ── Where the link leads ───────────────────────────────────────────────────
 
-    private function open(string $name, array $zones): array
+    private ?FakeApi $api = null;
+
+    private function open(string $name, array $zones, string $action = 'domain', array $login = ['status' => 200, 'body' => ['ok' => true, 'data' => ['login_url' => 'https://dns.acme.test/sso?token=a']]]): array
     {
-        $api = (new FakeApi())
+        $this->api = $api = (new FakeApi())
+            ->on('POST', '/api/v1/sub-clients/42/sso-token', FakeApi::json($login['status'], $login['body']))
             ->on('GET', '/api/v1/zones', FakeApi::json(200, ['ok' => true, 'data' => $zones, 'meta' => ['page' => 1, 'per_page' => 50, 'total' => count($zones)]]))
             ->on('GET', '/api/v1/zones/9', FakeApi::json(200, ['ok' => true, 'data' => ['id' => 9, 'name' => 'example.com', 'sub_client_id' => 42]]))
             ->on('GET', '/api/v1/zones/9/records', FakeApi::json(200, ['ok' => true, 'data' => [], 'meta' => ['page' => 1, 'per_page' => 500, 'total' => 0]]));
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_GET = ['dnsdomain' => $name];
-        return (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500, 'userid' => 7]))->handle('domain');
+        return (new PanelDnsEmbeddedDnsManager($api, 42, ['serviceid' => 500, 'userid' => 7]))->handle($action);
+    }
+
+    // ── PANEL-FIRST-01: the same domain in the control panel ───────────────────
+
+    public function test_the_main_link_opens_the_control_panel_at_that_domain(): void
+    {
+        $out = $this->open('Example.com', [['id' => 9, 'name' => 'example.com', 'sub_client_id' => 42]], 'portal');
+        $this->assertSame('templates/client/sso-redirect', $out['templatefile']);
+        $this->assertSame('https://dns.acme.test/sso?token=a', $out['vars']['redirect_url']);
+        $this->assertSame([['zone_id' => 9]], array_column($this->api->callsTo('POST', '/api/v1/sub-clients/42/sso-token'), 'body'));
+    }
+
+    public function test_a_domain_that_is_not_here_gets_the_add_page_and_no_sign_in(): void
+    {
+        foreach ([[], [['id' => 9, 'name' => 'example.com', 'sub_client_id' => 99]]] as $zones) {
+            $out = $this->open('example.com', $zones, 'portal');
+            $this->assertSame('templates/client/zone-create', $out['templatefile']);
+            $this->assertSame('example.com', $out['vars']['name']);
+            $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/42/sso-token'));
+        }
+        $this->assertSame('templates/client/zones-list', $this->open('<script>', [], 'portal')['templatefile']);
+    }
+
+    public function test_when_the_sign_in_fails_the_records_open_in_quick_edit(): void
+    {
+        $out = $this->open('example.com', [['id' => 9, 'name' => 'example.com', 'sub_client_id' => 42]], 'portal', ['status' => 503, 'body' => ['ok' => false, 'error' => 'x']]);
+        $this->assertSame('templates/client/zone-records', $out['templatefile']);
+        $this->assertSame('error', $out['vars']['flash']['type']);
+        $this->assertStringContainsString('in Quick edit', $out['vars']['flash']['msg']);
     }
 
     public function test_it_opens_the_records_of_a_domain_that_is_here(): void

@@ -108,19 +108,27 @@ If the email is missing: verify the template exists at
 1. Log in to WHMCS client area as the test client (or use the "Login as Client" button)
 2. Open the PanelDNS product page
 3. ✅ Expected:
-   - **Manage DNS** opens the DNS pages
+   - **Open DNS control panel** is the main button, **Quick edit** the second; Quick edit opens the DNS pages
+   - The service's menu, and the service list on the client's home page, have the same two in the same order,
+     and none of them twice (v1.11.0)
    - "0 of 5 domains used, 0 records in total (up to 100 per domain)."
    - The nameservers are listed
    - No server name, IP address or username, and "PanelDNS" nowhere on the page (v1.10.0)
 4. Look at the same page on a phone, and use it with the keyboard only
-5. Open **Domains → [an active domain]** → ✅ a **Manage DNS** link, in the page and in the menu
+5. Open **Domains → [an active domain]** → ✅ **Open DNS control panel** and
+   **Quick edit**, in the page and in the menu. The first opens the panel at that domain, the second its
+   records in WHMCS. With a domain that is not in PanelDNS yet, both offer to add it
 
 ---
 
 ## 8 — Client area SSO
 
 1. On the same product page, click **Open DNS control panel**
-2. ✅ Expected: browser redirects to PanelDNS portal authenticated as the test client
+2. ✅ Expected: browser redirects to PanelDNS portal authenticated as the test client, and shows your own
+   portal address
+3. Open one of the DNS pages on a phone → ✅ the button to the DNS control panel is at the top
+4. Put a token without the scope `sub_clients:write` in the server's Access Hash and click the button
+   again → ✅ a message that offers **Quick edit**, from the service page, the menu and a domain's page
 
 ## 8b — User permissions (v1.9.6)
 
@@ -128,8 +136,8 @@ If the email is missing: verify the template exists at
    **View Products & Services** but without **Perform Single Sign-On**, and accept the
    invitation
 2. Sign in as that user and open the DNS product
-3. ✅ Expected: the overview shows usage and nameservers but no **Manage DNS** or
-   **Open DNS control panel** button. Opening `…&customAction=zones` or
+3. ✅ Expected: the overview shows usage and nameservers but no **Open DNS control
+   panel** or **Quick edit** button. Opening `…&customAction=zones` or
    `…&customAction=sso` directly shows "Your user account does not have permission to
    manage DNS for this service."
 4. Grant the user **Perform Single Sign-On** and reload
@@ -174,7 +182,7 @@ If the email is missing: verify the template exists at
 
 1. Give the test client a domain under **Domains** with status **Active** (e.g. add
    `test-paneldns.example` by hand in the admin area)
-2. In the client area, click **Manage DNS**. ✅ The domain is listed under **Your other domains**;
+2. In the client area, click **Quick edit**. ✅ The domain is listed under **Your other domains**;
    click **Add**
 3. ✅ Expected: the domain's records page opens with the nameservers to set; the PanelDNS
    dashboard shows the zone, on a DNS server; the domain is not marked "Not live yet"

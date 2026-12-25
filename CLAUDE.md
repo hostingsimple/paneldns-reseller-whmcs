@@ -42,7 +42,7 @@
 | `1.9.9` | 2026-12-15 | User-Agent sends the module version, `paneldns-whmcs/<VERSION>`, not 0.1.0; version declared once in `lib/PanelDnsResellerModule.php` (UA-VERSION-01) |
 | `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS; change history with undo, web redirects, certificate dates, second service per client, language files, usage metrics, staff view |
 | `1.10.1` | 2026-12-25 | Screen details: redirect columns, dates on one line, Microsoft field only for Microsoft 365 (dns.js, `data-dnsm-mail`), nameserver list; product settings and staff tab say "domains" (labels only; order options accept old and new names, OPTION-NAMES-01) |
-| `1.11.0` | 2026-12-25 | New look of the customer pages (`dns.css`, `dns.js`, all templates; the band and tabs of one domain, ZONE-HEAD-01) and the staff service tab as one card (STAFF-CARD-01, `PanelDnsResellerStaffCard`, `lib/staff.css`). No change in what the pages do |
+| `1.11.0` | 2026-12-25 | New look of the customer pages (`dns.css`, `dns.js`, all templates; the band and tabs of one domain, ZONE-HEAD-01) and the staff service tab as one card (STAFF-CARD-01, `PanelDnsResellerStaffCard`, `lib/staff.css`). No change in what the pages do. PANEL-FIRST-01: the DNS control panel is the customer's main button, the pages in WHMCS are "Quick edit" |
 
 ## Overview
 
@@ -236,6 +236,11 @@ deleted the Panel Sync zones the server keeps.
   `PanelDnsResellerStaffCard::card()` as HTML is escaped before; `status` is escaped there. The first
   part of `lib/staff.css` is the same as `dns.css`: change both. `StyleTest` compares them and
   checks the scope, the contrast and the icons.
+- PANEL-FIRST-01 (v1.11.0): "Open DNS control panel" comes first and "Quick edit" (the pages in WHMCS)
+  second, in the overview, `CustomActions`, and the domain page and its menu. The menu item goes through
+  `customAction=sso`, so a failed sign-in shows our page with Quick edit. `customAction=portal` takes
+  `zone` or, from the domain page, `dnsdomain`. Old customAction names and the ids `managedns` /
+  `Manage DNS` stay: customers and themes have them.
 - ZONE-HEAD-01 (v1.11.0): the pages of one domain get `zone_head` (status and which tabs there are)
   from `EmbeddedDnsManager::page()`; a new page of a domain goes in its list and gets the same band.
 - REDIRECT-02: a successful POST ends in a redirect (`$redirect` is the test seam). A failed one
