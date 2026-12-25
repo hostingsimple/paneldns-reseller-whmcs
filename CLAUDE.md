@@ -43,6 +43,7 @@
 | `1.10.0` | 2026-12-24 | Customer pages rebuilt on the theme's own classes, no PanelDNS name in the client area; default DNS server / `configoption14`, records for new domains `configoption15`, usage update opt-in `configoption13`; setup check with `GET /token`; welcome email links to the service page; Bulk Sync as a service button; drift cursor and marker; Server Sync by Username; no service password sent; copy records, email setup, nameserver change, form per record type, notes, search; server button opens the reseller's own PanelDNS; change history with undo, web redirects, certificate dates, second service per client, language files, usage metrics, staff view |
 | `1.10.1` | 2026-12-25 | Screen details: redirect columns, dates on one line, Microsoft field only for Microsoft 365 (dns.js, `data-dnsm-mail`), nameserver list; product settings and staff tab say "domains" (labels only; order options accept old and new names, OPTION-NAMES-01) |
 | `1.11.0` | 2026-12-25 | New look of the customer pages (`dns.css`, `dns.js`, all templates; the band and tabs of one domain, ZONE-HEAD-01) and the staff service tab as one card (STAFF-CARD-01, `PanelDnsResellerStaffCard`, `lib/staff.css`). No change in what the pages do. PANEL-FIRST-01: the DNS control panel is the customer's main button, the pages in WHMCS are "Quick edit" |
+| `1.11.1` | 2026-12-25 | Copy records: a `*` CNAME, TXT or several addresses is copied once (SCAN-STAR-01), at most 20 records per press (SCAN-LIMIT-01); `mergeSpf()` replaces an include that has `?`, `~` or `-` (SPF-QUALIFIER-01) |
 
 ## Overview
 
@@ -267,7 +268,8 @@ deleted the Panel Sync zones the server keeps.
   zone's `notes` belong to the reseller: never show them.
 - SCAN-01: `PanelDnsResellerLookup` asks the system resolver only, for the fixed names of the
   zone, with limits on time, lookups and rows. The found list stays in the session and the form
-  sends row ids; never read a record from that form.
+  sends row ids; never read a record from that form. One press adds at most 20 records: the
+  API limit is shared by all customers.
 - EMAIL-SETUP-01: values and their sources are in `PanelDnsResellerEmailSetup`. One SPF record at
   most: extend it, or refuse when there are several. The form carries a hash of the preview;
   recompute the plan on submit and refuse when it differs.
