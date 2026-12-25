@@ -29,7 +29,8 @@
                 <label class="dnsm-check"><input type="radio" name="dnsmail" value="{$key|escape}"{if $key == $mail} checked{/if} required> <span>{$name|escape}</span></label>
             {/foreach}
         </fieldset>
-        <div class="form-group">
+        {* dns.js shows this only while Microsoft 365 is chosen. *}
+        <div class="form-group" data-dnsm-mail="microsoft">
             <label for="dnsm-mx">{$dns_t.email_mx|escape}</label>
             <input type="text" class="form-control" id="dnsm-mx" name="dnsmx" value="{$mx|escape}" maxlength="253" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="dnsm-mx-help">
             <p class="dnsm-help" id="dnsm-mx-help">{$dns_t.email_mx_help|escape}</p>

@@ -155,15 +155,15 @@ are available:
 
 | Option | Default | Description |
 |---|---|---|
-| Zone Limit | 5 | Maximum DNS zones this sub-client can create. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Zone Limit`. |
-| Max Records Per Zone | 100 | Maximum DNS records per zone. 0 = inherit org plan limit. Can be overridden per-order using a WHMCS Configurable Option named `Max Records Per Zone`. |
+| Domain Limit | 5 | The most domains one customer can have. 0 = the limit of your own PanelDNS plan. Can be overridden per-order using a WHMCS Configurable Option named `Domain Limit` (or `Zone Limit`, its name before 1.10.1). |
+| Max Records Per Domain | 100 | The most DNS records each domain can have. 0 = the limit of your own PanelDNS plan. Can be overridden per-order using a WHMCS Configurable Option named `Max Records Per Domain` (or `Max Records Per Zone`, its name before 1.10.1). |
 | Send Welcome Email | Yes | Email the client a link to their service page and their nameservers on provisioning. Needs the email template of INSTALL.md, Step 5. |
 | NS1–NS4 Hostname | **(blank)** | Override the nameservers shown in the welcome email, service notes and overview for this product (white-label branding). Leave blank to use the org's effective nameservers. The records page shows each zone's own nameservers when PanelDNS has them. |
 | SOA Email | **(blank)** | Override the SOA contact email shown in the welcome email. |
-| Auto-Create Zone on Domain Order | Yes | Automatically create a DNS zone when a domain on the client's account is registered, or its transfer completes (`DomainTransferCompleted`). A transfer that has only been submitted creates nothing. If the client has several DNS services with this on, the one ordered with the domain gets the zone; if none was, nothing is created and the Activity Log says why. |
-| Auto-Delete Zone on Domain Expiry | No | Remove the DNS zone when a domain is deleted. Disabled by default. Picks the service the same way as auto-create. |
+| Add New Domains Automatically | Yes | Automatically create a DNS zone when a domain on the client's account is registered, or its transfer completes (`DomainTransferCompleted`). A transfer that has only been submitted creates nothing. If the client has several DNS services with this on, the one ordered with the domain gets the zone; if none was, nothing is created and the Activity Log says why. |
+| Remove Expired Domains Automatically | No | Remove the DNS zone when a domain is deleted. Disabled by default. Picks the service the same way as auto-create. |
 | Termination Grace Period (Days) | 0 | Days to wait before permanently deleting the sub-client after termination. 0 = delete immediately. Sub-client is suspended during the grace period and hard-deleted nightly once it expires. Its zones are deleted with it; during the grace period they keep resolving. |
-| Allow Zones for Domains Not in This Account | **No** | `configoption12`, added in 1.9.5. **Off:** a client can add a zone only for a domain that is Active on their own WHMCS account. **On:** any name, except one that equals, contains or sits inside another customer's zone (or one of your org's own zones). Turn it on only if your customers host domains registered elsewhere. A zone for a domain the client does not own takes over that domain's DNS once it points at your nameservers. |
+| Allow Domains Not in This Account | **No** | `configoption12`, added in 1.9.5. **Off:** a client can add a zone only for a domain that is Active on their own WHMCS account. **On:** any name, except one that equals, contains or sits inside another customer's zone (or one of your org's own zones). Turn it on only if your customers host domains registered elsewhere. A zone for a domain the client does not own takes over that domain's DNS once it points at your nameservers. |
 | Report Counts as Disk/Bandwidth Usage | **No** | `configoption13`. Leave off unless you want zone and record counts in WHMCS's disk and bandwidth usage fields, which WHMCS labels MB. Skipped while Overages Billing is on for the product. |
 | DNS Server ID | **(blank)** | `configoption14`, added in 1.10.0. The number of the PanelDNS DNS server for new domains of this product. Blank uses the organisation's default DNS server. |
 | Records for New Domains | **(blank)** | `configoption15`, added in 1.10.0. Records added to every new domain, one per line: name, type, value. See INSTALL.md, Step 4. |
@@ -171,9 +171,9 @@ are available:
 ### Per-order zone limits with WHMCS Configurable Options
 
 To let customers choose their zone limit at checkout, create a WHMCS Configurable
-Option on the product named exactly `Zone Limit` with the desired values (e.g.
+Option on the product named exactly `Domain Limit` (`Zone Limit`, the name before 1.10.1, still works) with the desired values (e.g.
 5 / 10 / 25). The module checks for this option first and falls back to the
-product-level Zone Limit only if it is not set, or is not a positive number. To offer
+product-level Domain Limit only if it is not set, or is not a positive number. To offer
 "no limit", use the value `unlimited` (v1.10.0); a chosen `0` never removes the limit.
 
 ---
@@ -306,7 +306,7 @@ build.php                              builds dist/paneldns-reseller-whmcs-X.Y.Z
   else's name, such as `shop.victim.com` or `victim.com` before its owner adds it, takes
   over that name's DNS. **Add Zone** accepts only a domain that is Active on the client's
   own WHMCS account. The service's Domain field does not count, because the client types
-  it on the order form. With **Allow Zones for Domains Not in This Account** on, other
+  it on the order form. With **Allow Domains Not in This Account** on, other
   names are allowed, except one that equals, contains or sits inside a zone that is not
   this client's. The check follows every page of the zone list and refuses the name if a
   lookup fails. Auto-create runs only for a domain on the client's account, on

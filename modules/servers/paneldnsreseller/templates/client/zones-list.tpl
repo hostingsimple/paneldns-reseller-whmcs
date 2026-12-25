@@ -77,7 +77,7 @@
                                 {$zone.state.label|escape}{if $zone.state.help}<div class="dnsm-help">{$zone.state.help|escape}</div>{/if}
                             {/if}
                         </td>
-                        <td role="cell" data-label="{$dns_t.last_checked|escape}">{if $zone.last_checked}{$zone.last_checked|escape}{else}{$dns_t.not_yet|escape}{/if}</td>
+                        <td role="cell" data-label="{$dns_t.last_checked|escape}">{if $zone.last_checked}<span class="dnsm-date">{$zone.last_checked|escape}</span>{else}{$dns_t.not_yet|escape}{/if}</td>
                         <td role="cell" class="dnsm-actions-cell">
                             <div class="dnsm-actions">
                                 <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=records&amp;zone={$zone.id|escape}#dns-manager" aria-label="{$dns_t.manage_name|replace:':name':$zone.name|escape}">{$dns_t.manage|escape}</a>

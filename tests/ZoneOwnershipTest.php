@@ -246,7 +246,7 @@ final class ZoneOwnershipTest extends TestCase
         $this->assertStringNotContainsString('gone away', $this->activity(), 'exception text stays out of logs');
     }
 
-    // ── Client area: "Allow Zones for Domains Not in This Account" on ──────────
+    // ── Client area: "Allow Domains Not in This Account" on ──────────
 
     /** @dataProvider overlapProvider */
     public function test_with_the_option_on_a_name_overlapping_another_customers_zone_is_refused(string $name, array $zones): void
@@ -390,13 +390,15 @@ final class ZoneOwnershipTest extends TestCase
     {
         $opts = paneldnsreseller_ConfigOptions();
         $names = array_keys($opts);
-        $this->assertSame('Allow Zones for Domains Not in This Account', $names[11] ?? null, 'must be configoption12');
+        $this->assertSame('Allow Domains Not in This Account', $names[11] ?? null, 'must be configoption12');
         // WHMCS stores options by position, so an existing one never moves; new ones go last.
         $this->assertSame([
-            'Zone Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 13, 'DNS Server ID' => 14, 'Records for New Domains' => 15,
+            'Domain Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 13, 'DNS Server ID' => 14, 'Records for New Domains' => 15,
         ], array_intersect_key(array_combine($names, range(1, count($names))), [
-            'Zone Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 1, 'DNS Server ID' => 1, 'Records for New Domains' => 1,
+            'Domain Limit' => 1, 'Report Counts as Disk/Bandwidth Usage' => 1, 'DNS Server ID' => 1, 'Records for New Domains' => 1,
         ]));
+        $this->assertSame([1, 2, 9, 10], array_map(static fn (string $n) => array_search($n, $names, true) + 1,
+            ['Domain Limit', 'Max Records Per Domain', 'Add New Domains Automatically', 'Remove Expired Domains Automatically']), 'OPTION-NAMES-01: new names, same places');
         $this->assertCount(15, $opts);
         $this->assertLessThanOrEqual(24, count($opts), 'WHMCS allows 24');
         $this->assertSame('yesno', $opts[$names[11]]['Type']);

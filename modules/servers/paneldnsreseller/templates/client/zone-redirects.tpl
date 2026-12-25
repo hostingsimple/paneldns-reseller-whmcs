@@ -31,8 +31,8 @@
         <table class="table" role="table" aria-label="{$dns_t.redirects|escape}">
             <thead role="rowgroup">
                 <tr role="row">
-                    <th role="columnheader" scope="col">{$dns_t.redirect_from|escape}</th>
-                    <th role="columnheader" scope="col">{$dns_t.redirect_to|escape}</th>
+                    <th role="columnheader" scope="col" class="dnsm-from">{$dns_t.redirect_from|escape}</th>
+                    <th role="columnheader" scope="col" class="dnsm-to">{$dns_t.redirect_to|escape}</th>
                     <th role="columnheader" scope="col">{$dns_t.status|escape}</th>
                     <th role="columnheader" scope="col" class="dnsm-actions-cell">{$dns_t.actions|escape}</th>
                 </tr>

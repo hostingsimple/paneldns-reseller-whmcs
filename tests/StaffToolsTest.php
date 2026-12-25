@@ -124,10 +124,12 @@ final class StaffToolsTest extends TestCase
 
     public static function orderedProvider(): array
     {
-        $both = static fn ($v): array => ['Zone Limit' => $v, 'Max Records Per Zone' => $v];
+        $both = static fn ($v): array => ['Zone Limit' => $v, 'Max Records Per Zone' => $v]; // the names before 1.10.1
         $pack = [(object) ['id' => 9, 'name' => 'Acme DNS +10 Zones', 'status' => 'Active']];
         return [
             'nothing ordered'          => [[], 5, 100],
+            'the new names'            => [['Domain Limit' => '30', 'Max Records Per Domain' => '250'], 30, 250],
+            'both names'               => [$both('20') + ['Domain Limit' => '30', 'Max Records Per Domain' => '250'], 30, 250],
             'a number'                 => [$both('20'), 20, 20],
             'a number with a word'     => [$both('25 Zones'), 25, 25],
             'zero'                     => [$both('0'), 5, 100],

@@ -36,7 +36,7 @@
                 {else}
                     <p>{$dns_t.ns_unknown|escape}</p>
                 {/if}
-                {if $check.seen|@count > 0}<p>{$dns_t.ns_seen|escape} <span class="dnsm-mono">{foreach $check.seen as $ns}{$ns|escape} {/foreach}</span></p>{/if}
+                {if $check.seen|@count > 0}<p id="dnsm-seen">{$dns_t.ns_seen|escape}</p><ul class="dnsm-ns dnsm-mono" aria-labelledby="dnsm-seen">{foreach $check.seen as $ns}<li>{$ns|escape}</li>{/foreach}</ul>{/if}
                 <p class="dnsm-help">{$dns_t.checked_on|replace:':when':$check.when|escape}</p>
                 </div>
             {/if}

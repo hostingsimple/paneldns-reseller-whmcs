@@ -39,7 +39,7 @@
             <tbody role="rowgroup">
             {foreach $changes as $c}
                 <tr role="row">
-                    <td role="cell" data-label="{$dns_t.hist_when|escape}">{$c.when|escape}<div class="dnsm-help">{$dns_t.hist_by|replace:':who':$c.who|escape}</div></td>
+                    <td role="cell" data-label="{$dns_t.hist_when|escape}"><span class="dnsm-date">{$c.when|escape}</span><div class="dnsm-help">{$dns_t.hist_by|replace:':who':$c.who|escape}</div></td>
                     <td role="cell" data-label="{$dns_t.hist_what|escape}"><strong>{$c.did|escape}</strong> {$c.type|escape} <span class="dnsm-mono">{$c.host|escape}</span>{if $c.was}<div class="dnsm-help">{$dns_t.hist_was_name|replace:':name':$c.was|escape}</div>{/if}{if $c.is_undo}<div class="dnsm-help">{$dns_t.hist_is_undo|escape}</div>{/if}</td>
                     <td role="cell" data-label="{$dns_t.value|escape}">
                         {if $c.before}<div>{if $c.before && $c.after}<span class="dnsm-help">{$dns_t.hist_before|escape}</span> {/if}<span class="dnsm-mono">{$c.before.content|escape}</span>{if $c.before.priority != ''} <span class="dnsm-help">{$dns_t.priority_n|replace:':n':$c.before.priority|escape}</span>{/if}{if $c.before.ttl != ''} <span class="dnsm-help">{$dns_t.hist_ttl|replace:':n':$c.before.ttl|escape}</span>{/if}</div>{/if}

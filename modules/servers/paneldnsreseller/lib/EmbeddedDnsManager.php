@@ -652,7 +652,7 @@ class PanelDnsEmbeddedDnsManager
      * proof (ZONE-OWN-05): the customer types it on the order form ("use my existing
      * domain") and WHMCS never verifies it, the same trap as email in v1.9.4.
      *
-     * With "Allow Zones for Domains Not in This Account" (configoption12) ticked, any
+     * With "Allow Domains Not in This Account" (configoption12) ticked, any
      * other name is allowed unless it equals, contains or sits inside a zone that is
      * not this sub-client's (another sub-client's, or the reseller's own).
      */
@@ -671,7 +671,7 @@ class PanelDnsEmbeddedDnsManager
             return null;
         }
 
-        // configoption12 — "Allow Zones for Domains Not in This Account" (default off).
+        // configoption12 — "Allow Domains Not in This Account" (default off).
         if (!PanelDnsResellerHooks::isYes($this->params['configoption12'] ?? '')) {
             if (in_array('Pending Transfer', $statuses, true)) {
                 $this->logZoneRefusal($name, 'domain transfer not completed yet');

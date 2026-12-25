@@ -397,10 +397,12 @@ class PanelDnsResellerService
     {
         // CONF-01: WHMCS Configurable Options (per-order) take precedence over
         // product-level config options so resellers can offer tiered plans at checkout.
-        // Set up a Configurable Option named exactly "Zone Limit" on the product to
+        // Set up a Configurable Option named exactly "Domain Limit" on the product to
         // let customers choose at order time.
-        $zoneLimit  = self::orderedLimit($orderOptions['Zone Limit'] ?? null, (int) $productZones);
-        $maxRecords = self::orderedLimit($orderOptions['Max Records Per Zone'] ?? null, (int) $productRecords);
+        // OPTION-NAMES-01 (v1.10.1): "Zone Limit" and "Max Records Per Zone", the names before
+        // 1.10.1, still work: a reseller's existing order options carry them.
+        $zoneLimit  = self::orderedLimit($orderOptions['Domain Limit'] ?? $orderOptions['Zone Limit'] ?? null, (int) $productZones);
+        $maxRecords = self::orderedLimit($orderOptions['Max Records Per Domain'] ?? $orderOptions['Max Records Per Zone'] ?? null, (int) $productRecords);
 
         // ADDON-ZONES-01 (v1.9.6): plus every active "… +N Zones" addon on this
         // service, so CreateAccount, a package upgrade and an addon change all set the same
@@ -681,7 +683,7 @@ class PanelDnsResellerService
 
     /**
      * ORDER-DOMAIN-01 (v1.10.0): add the domain of a new order straight away, when the
-     * product's "Auto-Create Zone on Domain Order" is on and the domain is already Active
+     * product's "Add New Domains Automatically" is on and the domain is already Active
      * on this client's account. A domain registered or transferred later is added by the
      * domain hooks (DOMAIN-01).
      *
@@ -1874,14 +1876,14 @@ class PanelDnsResellerService
             // SECOND-SERVICE-01
             'Second service'         => $second !== null
                 ? "Same customer as sub-client #{$second}. It has no password: it opens only from WHMCS." : 'No',
-            'Zones used / limit'     => sprintf('%d / %s', $zonesUsed, $zonesLimit > 0 ? $zonesLimit : '∞') . $zoneBar,
+            'Domains used / limit'   => sprintf('%d / %s', $zonesUsed, $zonesLimit > 0 ? $zonesLimit : '∞') . $zoneBar,
             // RECORD-LIMIT-01 (v1.10.0): usage.records is the total over all zones and
             // limits.records is per zone, so they are not compared. Up to 1.9.9 five zones
             // of 40 records showed "200 / 100" and a full red bar.
             'Records'                => $recsUsed . ' in total, '
-                . ($recsLimit > 0 ? 'up to ' . $recsLimit . ' per zone' : 'no limit per zone'),
+                . ($recsLimit > 0 ? 'up to ' . $recsLimit . ' per domain' : 'no limit per domain'),
             'Last updated'           => $updatedDisplay,
-            'Zones'                  => $zoneNames,
+            'Domains'                => $zoneNames,
             // STAFF-VIEW-01: a link, until it is clicked.
             'DNS records'            => PanelDnsResellerStaffView::html($svc->api, $params, $id, $_GET, self::dashboardUrl($params)),
             'Server'                 => htmlspecialchars(

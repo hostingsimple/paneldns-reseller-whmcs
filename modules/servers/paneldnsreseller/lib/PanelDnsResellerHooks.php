@@ -33,18 +33,18 @@
  * per-product in tblproducts.configoptionN by definition order, NOT in the
  * Configurable Options tables. For yesno options the stored value is 'on' / ''.
  * Definition order at time of writing:
- *   1 Zone Limit                          configoption1
- *   2 Max Records Per Zone                configoption2
+ *   1 Domain Limit                          configoption1
+ *   2 Max Records Per Domain                configoption2
  *   3 Send Welcome Email                  configoption3
  *   4 NS1 Hostname                        configoption4
  *   5 NS2 Hostname                        configoption5
  *   6 NS3 Hostname                        configoption6
  *   7 NS4 Hostname                        configoption7
  *   8 SOA Email                           configoption8
- *   9 Auto-Create Zone on Domain Order    configoption9
- *  10 Auto-Delete Zone on Domain Expiry   configoption10
+ *   9 Add New Domains Automatically    configoption9
+ *  10 Remove Expired Domains Automatically   configoption10
  *  11 Termination Grace Period (Days)     configoption11
- *  12 Allow Zones for Domains Not in This Account   configoption12 (ZONE-OWN-02, v1.9.5)
+ *  12 Allow Domains Not in This Account   configoption12 (ZONE-OWN-02, v1.9.5)
  *  13 Report Counts as Disk/Bandwidth Usage         configoption13 (USAGE-OPTIN-01, v1.10.0)
  *  14 DNS Server ID                                 configoption14 (ZONE-SERVER-01, v1.10.0)
  *  15 Records for New Domains                       configoption15 (DEFAULT-RECORDS-01, v1.10.0)
@@ -550,7 +550,7 @@ class PanelDnsResellerHooks
      * acts on, the same rule for create and delete:
      *
      *   - only services with a sub-client and the relevant option ticked (Auto-Create /
-     *     Auto-Delete Zone) are candidates;
+     *     Remove Expired Domains Automatically) are candidates;
      *   - one candidate: that one;
      *   - several: the one ordered together with the domain (tblhosting.orderid =
      *     tbldomains.orderid), when exactly one was;
@@ -687,7 +687,7 @@ class PanelDnsResellerHooks
      * ADDON-01 / ADDON-ZONES-01 (v1.9.6): a PanelDNS zone-pack addon on one of this
      * module's services changed state; re-apply the service's limits.
      *
-     * The limit is recomputed, not adjusted: product (or "Zone Limit" Configurable
+     * The limit is recomputed, not adjusted: product (or "Domain Limit" Configurable
      * Option) limit + every active zone pack on the service (addonZones()), through
      * WHMCS's ModuleChangePackage, i.e. this module's own ChangePackage — the same
      * function CreateAccount and package upgrades use. Up to 1.9.5 every addon on the

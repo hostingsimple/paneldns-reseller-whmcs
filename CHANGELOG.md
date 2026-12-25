@@ -4,6 +4,33 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.10.1] — 2026-12-25
+
+Small corrections to the customer and staff pages. No settings change value, and nothing has to be done
+after the upgrade.
+
+### Changed
+
+- **Product settings say "domains" (OPTION-NAMES-01).** They said "zones" and "sub-client" where the
+  customer reads "domains". The settings keep their place and value. New names: **Domain Limit**
+  (was Zone Limit), **Max Records Per Domain** (Max Records Per Zone), **Add New Domains
+  Automatically** (Auto-Create Zone on Domain Order), **Remove Expired Domains Automatically**
+  (Auto-Delete Zone on Domain Expiry), **Allow Domains Not in This Account** (Allow Zones for
+  Domains Not in This Account).
+- **Configurable Options** may be named `Domain Limit` and `Max Records Per Domain`. `Zone Limit` and
+  `Max Records Per Zone` keep working, so existing orders are not affected.
+- The service's admin tab says **Domains used / limit** and **Domains**.
+
+### Fixed
+
+- Redirects: on a wide screen the addresses broke in the middle of a word.
+- Domain list and change history: dates broke over two lines.
+- Email setup: the mail server field for Microsoft 365 also showed for Google Workspace. Without
+  JavaScript it still shows, with its explanation.
+- Nameservers: the nameservers the check found ran together on one line; they are a list now.
+- Service page: the first dividing line was shorter than the others.
+- Staff view of the records: long values broke in the middle of words.
+
 ## [1.10.0] — 2026-12-24
 
 Everything a reseller needs to sell with this module and a customer needs to use it: the

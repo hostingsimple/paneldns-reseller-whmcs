@@ -50,7 +50,7 @@ add_hook('DailyCronJob', 1, function () {
 /**
  * DOMAIN-01: auto-create a DNS zone when a domain is registered, or when its transfer
  * has COMPLETED, for a client with an active service of this module. Gated per-product
- * by "Auto-Create Zone on Domain Order", and only for a domain on that client's own
+ * by "Add New Domains Automatically", and only for a domain on that client's own
  * WHMCS account (ZONE-OWN-04).
  *
  * ZONE-OWN-04 (v1.9.5): AfterRegistrarTransfer is no longer hooked. WHMCS runs it when
@@ -70,7 +70,7 @@ add_hook('DomainTransferCompleted', 1, function (array $vars) {
  * DOMAIN-02: optionally delete the DNS zone when a domain is deleted. The
  * DomainDelete hook passes 'userid' and 'domainid' at the top level and no
  * domain name, so the name is resolved from tbldomains. Gated per-product by
- * "Auto-Delete Zone on Domain Expiry" (default: off).
+ * "Remove Expired Domains Automatically" (default: off).
  */
 add_hook('DomainDelete', 1, function (array $vars) {
     $userId   = (int) ($vars['userid'] ?? 0);
