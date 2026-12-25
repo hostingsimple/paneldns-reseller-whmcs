@@ -172,6 +172,17 @@ class PanelDnsEmbeddedDnsManager
     /** The variables every page needs, around its own. */
     private function page(string $template, array $vars): array
     {
+        if (in_array($template, ['zone-records', 'nameservers', 'email-setup', 'zone-redirects', 'zone-history', 'zone-scan'], true)) {
+            $vars += ['zone_head' => $this->zoneHead((array) $vars['zone'], $vars)];
+            // The part of each name before the domain, so the page can show the domain dimmed.
+            $tail = '.' . ($vars['zone']['name'] ?? '');
+            foreach (['rows', 'changes', 'redirects'] as $list) {
+                foreach (is_array($vars[$list] ?? null) ? $vars[$list] : [] as $i => $row) {
+                    $host = (string) ($row['host'] ?? '');
+                    $vars[$list][$i]['sub'] = strlen($tail) > 1 && str_ends_with($host, $tail) ? substr($host, 0, -strlen($tail)) : '';
+                }
+            }
+        }
         return [
             'templatefile' => 'templates/client/' . $template,
             'vars'         => $vars + [
@@ -196,6 +207,16 @@ class PanelDnsEmbeddedDnsManager
             'q'    => mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]/', '', mb_scrub($q, 'UTF-8'))), 0, 100),
             'page' => max(1, min(1000, (int) ($_GET['dnspage'] ?? 1))),
         ];
+    }
+
+    /** ZONE-HEAD-01 (v1.11.0): the band above every page of one domain: its status, and which pages it has. The offers are cached. */
+    private function zoneHead(array $zone, array $vars): array
+    {
+        $live  = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]);
+        // A page that opened has its own tab, whatever the check of what is offered says.
+        $extra = $vars + (isset($vars['has_history'], $vars['has_redirects']) ? [] : $this->zoneOffers($zone, $live));
+        return ($live ? PanelDnsResellerText::zoneStatus((string) ($zone['status'] ?? 'active')) : ['label' => self::t('not_live'), 'tone' => 'warn'])
+            + ['live' => $live, 'history' => $extra['has_history'], 'redirects' => $extra['has_redirects']];
     }
 
     /** SEARCH-01: what the template needs for "Page 2 of 5". */
@@ -303,6 +324,7 @@ class PanelDnsEmbeddedDnsManager
         $notes  = array_filter($rows, static fn (array $r) => array_key_exists('comment', $r)) !== [];
         $form ??= self::recordForm([], 0);
         $live   = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]); // ZONE-SERVER-01
+        $check  = $live ? $this->cachedCheck($zone) : null; // NS-CHANGE-01
 
         $page = $this->page('zone-records', [
             'dns_search'     => $q,
@@ -315,7 +337,9 @@ class PanelDnsEmbeddedDnsManager
             'labels'         => PanelDnsResellerText::valueLabels(),
             'names'          => PanelDnsResellerText::NAME_EXAMPLES,
             'guided'         => self::guidedFields($form),
-            'ns_check'       => $live ? $this->cachedCheck($zone) : null, // NS-CHANGE-01
+            'ns_check'       => $check,
+            // PHONE-FIRST-01: one line on a phone. "Not here" is said only when a check saw it.
+            'ns_short'       => self::t(match ($check['state'] ?? '') { 'elsewhere' => 'not_here_short', 'partly' => 'partly_here_short', default => 'works_once_short' }),
             'zone'           => $zone,
             'zone_live'      => $live,
             'records'        => array_slice($found, ($pageNo - 1) * self::RECORDS_SHOWN, self::RECORDS_SHOWN),
@@ -529,8 +553,11 @@ class PanelDnsEmbeddedDnsManager
      * MANAGE-DNS-01 (v1.10.0): ?customAction=domain&dnsdomain=example.com, the link from
      * the customer's domain page. Shows that domain's records, or the add page with the
      * name filled in when it is not here yet. Only this customer's zones are looked at.
+     *
+     * PANEL-FIRST-01 (v1.11.0): with $portal, a domain that is here opens in the DNS control
+     * panel instead. One that is not gets the same add page.
      */
-    private function renderDomain(): array
+    private function renderDomain(bool $portal = false): array
     {
         $name = strtolower(trim(is_string($_GET['dnsdomain'] ?? null) ? $_GET['dnsdomain'] : ''));
         if (!self::validName($name)) return $this->renderZonesList();
@@ -542,7 +569,8 @@ class PanelDnsEmbeddedDnsManager
         foreach ($resp['data'] as $z) {
             if (is_array($z) && strtolower((string) ($z['name'] ?? '')) === $name
                 && (int) ($z['sub_client_id'] ?? 0) === $this->subClientId) {
-                return $this->renderRecords((int) ($z['id'] ?? 0));
+                $zoneId = (int) ($z['id'] ?? 0);
+                return $portal ? $this->signInToZone($zoneId) : $this->renderRecords($zoneId);
             }
         }
         return $this->withFlash('info', self::t('not_here_yet', ['name' => $name]), $this->renderZoneCreate($name));

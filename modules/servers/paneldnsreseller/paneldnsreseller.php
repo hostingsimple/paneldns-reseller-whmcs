@@ -309,10 +309,15 @@ function paneldnsreseller_ServiceSingleSignOn(array $params): array
 }
 
 /**
- * MANAGE-DNS-01 (v1.10.0): "Manage DNS" among the service's quick actions (the Active
+ * MANAGE-DNS-01 (v1.10.0): the DNS links among the service's quick actions (the Active
  * Products panel on the client home page and the service's Actions menu), WHMCS 8.5+.
- * WHMCS shows it only to users with the `productsso` permission, the one the DNS pages
+ * WHMCS shows them only to users with the `productsso` permission, the one the DNS pages
  * need. https://developers.whmcs.com/provisioning-modules/custom-actions/
+ *
+ * PANEL-FIRST-01 (v1.11.0): the DNS control panel first, then "Quick edit". The first goes
+ * through the module's own sign-in page (customAction=sso), not straight to PanelDNS: when
+ * the sign-in fails, that page offers Quick edit. WHMCS does not say what it does with an
+ * errorMsg here.
  *
  * @return \WHMCS\Module\Server\CustomActionCollection
  */
@@ -321,17 +326,19 @@ function paneldnsreseller_CustomActions(array $params)
     $actions   = new \WHMCS\Module\Server\CustomActionCollection();
     $serviceId = (int) ($params['serviceid'] ?? 0);
     if ($serviceId > 0) {
-        $actions->add(\WHMCS\Module\Server\CustomAction::factory(
-            'managedns',
-            PanelDnsResellerService::buttonText('manage_dns'),
-            static fn (): array => [
-                'success'    => true,
-                'redirectTo' => PanelDnsEmbeddedDnsManager::absolutePageUrl($serviceId, 'zones'),
-            ],
-            [],
-            [PanelDnsResellerService::MANAGE_PERMISSION],
-            true
-        ));
+        foreach (['dnspanel' => ['open_portal', 'sso'], 'managedns' => ['quick_edit', 'zones']] as $id => [$text, $page]) {
+            $actions->add(\WHMCS\Module\Server\CustomAction::factory(
+                $id,
+                PanelDnsResellerService::buttonText($text),
+                static fn (): array => [
+                    'success'    => true,
+                    'redirectTo' => PanelDnsEmbeddedDnsManager::absolutePageUrl($serviceId, $page),
+                ],
+                [],
+                [PanelDnsResellerService::MANAGE_PERMISSION],
+                true
+            ));
+        }
     }
     return $actions;
 }

@@ -160,13 +160,51 @@ final class ClientAreaPermissionTest extends TestCase
         $this->assertSame(['zones' => 1, 'records' => 2], $out['vars']['paneldns_usage']);
 
         $html = MiniSmarty::page($out);
-        $this->assertStringNotContainsString('customAction=', $html, 'no Manage DNS / control panel buttons');
+        $this->assertStringNotContainsString('customAction=', $html, 'no control panel / Quick edit buttons');
         $this->assertStringContainsString('not available to your user account', $html);
 
         CurrentUser::signIn(self::OWNER, self::CLIENT, self::OWNER);
         $html = MiniSmarty::page($this->open(''));
         $this->assertStringContainsString('customAction=zones', $html);
         $this->assertStringContainsString('customAction=sso', $html);
+    }
+
+    // ── PANEL-FIRST-01 ─────────────────────────────────────────────────────────
+
+    public function test_the_control_panel_is_the_main_button_and_quick_edit_the_second(): void
+    {
+        CurrentUser::signIn(self::OWNER, self::CLIENT, self::OWNER);
+        preg_match_all('/<a class="([^"]+)" href="[^"]*customAction=(\w+)/', MiniSmarty::page($this->open('')), $m);
+        $this->assertSame([['btn btn-primary', 'btn btn-default'], ['sso', 'zones']], [$m[1], $m[2]]);
+    }
+
+    public function test_a_failed_sign_in_offers_quick_edit(): void
+    {
+        CurrentUser::signIn(self::OWNER, self::CLIENT, self::OWNER);
+        $this->api->on('POST', '/api/v1/sub-clients/' . self::SUB . '/sso-token', FakeApi::json(503, ['ok' => false, 'error' => 'x']));
+
+        $out  = $this->open('sso');
+        $html = MiniSmarty::page($out);
+        $this->assertStringContainsString('Until then, use Quick edit.', $out['vars']['paneldns_error']);
+        $this->assertMatchesRegularExpression('/role="alert">.*customAction=zones#dns-manager".*Quick edit<\/a>/s', $html);
+    }
+
+    /** @dataProvider notActiveProvider */
+    public function test_no_dns_button_when_the_service_is_not_ready(string $status, string $sub): void
+    {
+        CurrentUser::signIn(self::OWNER, self::CLIENT, self::OWNER);
+        foreach (['', 'sso', 'portal', 'zones'] as $action) {
+            $_REQUEST = ['customAction' => $action];
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $out = PanelDnsResellerService::clientArea(['status' => $status, 'model' => (object) ['id' => 500, 'dedicatedip' => $sub]] + self::params());
+            $this->assertStringNotContainsString('customAction=', MiniSmarty::page($out), "{$status}, '{$action}'");
+        }
+        $this->assertSame([], $this->api->callsTo('POST', '/api/v1/sub-clients/' . self::SUB . '/sso-token'));
+    }
+
+    public static function notActiveProvider(): array
+    {
+        return ['suspended or unpaid' => ['Suspended', '42'], 'pending' => ['Pending', '42'], 'terminated' => ['Terminated', '42'], 'not set up' => ['Active', '']];
     }
 
     // ── Users who may manage DNS ───────────────────────────────────────────────

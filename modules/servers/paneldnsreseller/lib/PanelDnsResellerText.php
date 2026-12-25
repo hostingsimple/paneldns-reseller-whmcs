@@ -165,14 +165,14 @@ class PanelDnsResellerText
      */
     public static function zoneStatus(string $status): array
     {
-        [$key, $help] = match (strtolower($status)) {
-            'active'                  => ['status_active', ''],
-            'provisioning', 'pending' => ['status_setup', 'status_setup_help'],
-            'suspended'               => ['status_paused', 'status_paused_help'],
-            'deleted'                 => ['status_removed', 'status_removed_help'],
-            default                   => ['status_attention', 'status_attention_help'],
+        [$key, $help, $tone] = match (strtolower($status)) {
+            'active'                  => ['status_active', '', 'ok'],
+            'provisioning', 'pending' => ['status_setup', 'status_setup_help', 'warn'],
+            'suspended'               => ['status_paused', 'status_paused_help', 'mute'],
+            'deleted'                 => ['status_removed', 'status_removed_help', 'mute'],
+            default                   => ['status_attention', 'status_attention_help', 'bad'],
         };
-        return ['label' => PanelDnsResellerLang::t($key), 'help' => PanelDnsResellerLang::t($help)];
+        return ['label' => PanelDnsResellerLang::t($key), 'help' => PanelDnsResellerLang::t($help), 'tone' => $tone];
     }
 
     /** Why a record cannot be changed here; '' when it can (RECORD-LOCK-01). */
@@ -195,8 +195,9 @@ class PanelDnsResellerText
      * WHMCS's own helper: https://developers.whmcs.com/advanced/date-functions/
      *
      * @param bool $client false: the staff's own date format, for the admin area
+     * @param bool $time   false: the day alone
      */
-    public static function date(?string $iso, bool $client = true): string
+    public static function date(?string $iso, bool $client = true, bool $time = true): string
     {
         $iso = trim((string) $iso);
         if ($iso === '') return '';
@@ -207,9 +208,9 @@ class PanelDnsResellerText
             return '';
         }
         if (function_exists('fromMySQLDate')) {
-            $out = fromMySQLDate($d->format('Y-m-d H:i:s'), true, $client);
+            $out = fromMySQLDate($d->format('Y-m-d H:i:s'), $time, $client);
             if (is_string($out) && $out !== '') return $out;
         }
-        return $d->format('Y-m-d H:i'); // no month name: this has no language
+        return $d->format($time ? 'Y-m-d H:i' : 'Y-m-d'); // no month name: this has no language
     }
 }

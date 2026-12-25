@@ -12,6 +12,8 @@ You need:
 - **WHMCS 8.7+** with admin access
 - **PHP 8.2+** on your WHMCS server
 - The `curl` and `json` PHP extensions (standard on every modern WHMCS host)
+- **Your own portal address**, e.g. `dns.yourbrand.com`, before you offer the product to customers: they
+  see it when they open the DNS control panel ([Step 3](#use-your-own-portal-address--do-this-before-you-sell))
 
 ---
 
@@ -123,7 +125,9 @@ The final path should be:
                 ├── PanelDnsResellerEmailSetup.php
                 ├── PanelDnsResellerSetupPages.php
                 ├── PanelDnsResellerZonePages.php
+                ├── PanelDnsResellerStaffCard.php
                 ├── PanelDnsResellerStaffView.php
+                ├── staff.css
                 ├── PanelDnsResellerMetrics.php
                 ├── EmbeddedDnsManager.php
                 ├── PanelDnsApi.php
@@ -148,7 +152,7 @@ The "server" in WHMCS represents your connection to the PanelDNS API.
    | Field | What to enter |
    |---|---|
    | **Name** | Anything descriptive, e.g. `PanelDNS` |
-   | **Hostname** | Your PanelDNS address, best your own brand's — see below |
+   | **Hostname** | Your own portal address, e.g. `dns.yourbrand.com` — see below |
    | **Secure** | ☑ Tick this (uses HTTPS) |
    | **Username** | Leave blank |
    | **Password** | Leave blank |
@@ -164,6 +168,27 @@ The "server" in WHMCS represents your connection to the PanelDNS API.
    **Check Setup** button on a service, or the Activity Log. See also
    [Troubleshooting](#troubleshooting).
 
+### Use your own portal address — do this before you sell
+
+> **Your customers see this address.** "Open DNS control panel" is the main button on their service
+> page (since 1.11.0) and signs them in to PanelDNS. Their browser then shows the address of that page.
+> Set up your own address before you offer the product to customers.
+
+1. In PanelDNS, open **Settings → Branding** and set up your own portal address, e.g.
+   `dns.yourbrand.com`. Wait until it is verified and active
+   ([White-labelling](https://devdocs.paneldns.com/portal/white-labelling)). Before that, HTTPS
+   does not work on it.
+2. Enter it as the **Hostname** of the server in WHMCS.
+3. As a test client, click **Open DNS control panel** and look at the address in the browser: it is
+   yours.
+
+Customers then see only your brand. A recent PanelDNS uses your verified portal address for
+the sign-in link even when the hostname here is another one. An older PanelDNS uses the
+hostname you enter here.
+
+**Without your own address,** enter the one PanelDNS gave you, e.g. `app.paneldns.com`. Everything
+works, but customers who open the DNS control panel may see that address.
+
 ### Set a default DNS server in PanelDNS
 
 New domains go on your organisation's **default DNS server**. Without one, a new domain is
@@ -173,26 +198,6 @@ PanelDNS does not have that setting yet, use **DNS Server ID** (Step 4) on the p
 
 To put the domains of one product on another server, enter that server's number in the product's
 **DNS Server ID**. The number is in the address of the server's edit page in PanelDNS.
-
-### Choosing your hostname
-
-The hostname is the address the module uses for the API. **Your customers can see it too:**
-"Open DNS control panel" signs them in to PanelDNS, and their browser shows the address of
-that page.
-
-**Recommended: your own portal address**, e.g. `dns.yourbrand.com`.
-
-1. Set it up in PanelDNS under **Settings → Branding** and wait until it is verified and active
-   ([White-labelling](https://devdocs.paneldns.com/portal/white-labelling)). Before that, HTTPS
-   does not work on it.
-2. Enter it as the hostname here.
-
-Customers then see only your brand. A recent PanelDNS uses your verified portal address for
-the sign-in link even when the hostname here is another one. An older PanelDNS uses the
-hostname you enter here.
-
-**Otherwise** enter the address PanelDNS gave you, e.g. `app.paneldns.com`. Everything works,
-but a customer who opens the DNS control panel may see that address.
 
 ---
 
@@ -354,8 +359,9 @@ Verify it worked:
 - Click **Open DNS control panel** on the service — you should land in PanelDNS signed in as
   the customer
 - In the list of servers, the sign-in button **Open PanelDNS** opens your own dashboard
-- The test client's service page should show **Manage DNS**. If the order had a domain that is
-  Active on the client's account, that domain is already there
+- The test client's service page should show **Open DNS control panel** as the main button and
+  **Quick edit** beside it. The address in the browser after the first one should be your own
+- If the order had a domain that is Active on the client's account, that domain is already there
 - Add a domain and check that it is not marked "Not live yet"
 
 ---
@@ -485,6 +491,17 @@ still be useful to clients even after a domain expires.
 
 ## What customers can do themselves
 
+On the service page, customers have two buttons, and the service's menu has the same two in the
+same order. Each domain's own page in WHMCS has them too.
+
+| Button | Opens |
+|---|---|
+| **Open DNS control panel** | Your PanelDNS portal, signed in. From a domain's page, at that domain |
+| **Quick edit** | The DNS pages inside WHMCS, described below |
+
+If the control panel cannot be opened, the message offers Quick edit. A domain that is not in the
+DNS service yet can be added from either button.
+
 Since 1.10.0 the DNS pages guide a customer who brings a domain that is already in use. You do not
 have to set anything up.
 
@@ -526,7 +543,7 @@ not so, the customer does not see them.
   Activity Log says what.
 - **Certificate and lookups.** The records page shows until when the website's certificate is valid,
   and how many DNS lookups the domain had in the last 24 hours.
-- **Open in DNS control panel** opens the portal at that domain.
+- **Open in DNS control panel**, at the top of each page, opens the portal at that domain.
 
 ### Languages
 
@@ -705,6 +722,11 @@ screens and the client area only ever show a generic "could not connect" line.
    - The customer's DNS pages are new. If you changed the module's templates, make your changes
      again in the new ones.
 
+9. **1.11.0:** the main button for customers is now **Open DNS control panel**; the pages inside WHMCS are
+   the second button, **Quick edit** (was Manage DNS). More customers will see the address of your
+   portal, so [set up your own](#use-your-own-portal-address--do-this-before-you-sell) before you
+   upgrade. Old links keep working. If your own texts or help pages name **Manage DNS**, change them.
+
 ### From 1.9.2 or earlier — the module was renamed
 
 Up to 1.9.2 the module folder was `paneldns-reseller` while its functions were named
@@ -797,7 +819,7 @@ Since 1.10.0, when a client who has a live DNS service orders another one on the
 server, the new service gets an account of its own: its own domains, limits and records. In
 PanelDNS its name ends in the number of the service, for example `(service #812)`; keep that when
 you rename it before Create has finished. It has no password, so customers cannot sign in to it at the portal:
-**Manage DNS** and **Open DNS control panel** on the service open it. Its welcome email leaves
+**Open DNS control panel** and **Quick edit** on the service open it. Its welcome email leaves
 `{$dns_portal_url}` empty. The service tab shows **Second service**.
 
 It counts as one more sub-client of your PanelDNS plan. Bulk Sync does not make second services: it
@@ -807,8 +829,8 @@ lists them for review, and you run **Create** on each.
 
 - Click **Open DNS control panel** on the service in WHMCS Admin — if this works,
   SSO is functioning and the client is using the wrong credentials
-- Customers need no PanelDNS password: they sign in to WHMCS and use **Manage DNS** or **Open
-  DNS control panel** on their service. For signing in at the portal itself, they set a
+- Customers need no PanelDNS password: they sign in to WHMCS and use **Open DNS control
+  panel** or **Quick edit** on their service. For signing in at the portal itself, they set a
   password there with **Forgot Password**.
 
 ### A domain is "Not live yet"

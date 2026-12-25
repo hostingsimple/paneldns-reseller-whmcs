@@ -4,6 +4,41 @@ All notable changes to the PanelDNS Reseller WHMCS Module are documented here.
 
 ---
 
+## [1.11.0] — 2026-12-25
+
+A new look for the customer's DNS pages and the staff parts of the service page, and **the main button
+for customers is now "Open DNS control panel"**. What the pages can do has not changed, and no
+settings change. If you changed the module's templates, make your changes again in the new ones.
+
+**Before you upgrade:** more customers will now see the address of your DNS control panel. If you have
+not set up your own portal address, do it first (INSTALL.md, Step 3).
+
+### Changed
+
+- **The DNS control panel comes first (PANEL-FIRST-01).** On the service page, in its menu and on each domain's
+  page in WHMCS, **Open DNS control panel** is the main button. The DNS pages inside WHMCS are the
+  second one, **Quick edit** (was Manage DNS); nothing in them was removed. From a domain's page the panel
+  opens at that domain, or offers to add it when it is not there yet.
+- Every DNS page inside WHMCS has a button to the control panel, on a phone too. When the panel cannot be
+  opened, the message offers Quick edit.
+- Who may see the buttons has not changed, and links in bookmarks and emails keep working.
+- **Customer pages.** A band at the top names the domain, says how it is doing and has the main
+  button. Below it, one row of tabs leads to every page the domain has: records, nameservers, email
+  setup, redirects and history. Records, redirects and changes read as "what, name, value"
+  lines, with the domain part of a name dimmed. On a phone each line becomes a card and the
+  tabs scroll sideways.
+- **Records come first on a phone (PHONE-FIRST-01).** The nameservers a domain needs and a certificate
+  that needs attention are one line each above the records, and open to the full text. Download
+  records, Import and Delete domain are behind **More**, beside Add a record. All of it works without
+  JavaScript. On a wider screen nothing is folded.
+- **The colours are your theme's.** Buttons, tabs and icons take the main colour of your WHMCS theme,
+  on light and dark backgrounds, and follow a theme switch while the page is open. Nothing is
+  loaded from another website.
+- **Service page in the admin area (STAFF-CARD-01).** The rows of the PanelDNS part are one card: status,
+  problems, usage and details, then the domains and records.
+- **Fewer waits when PanelDNS is slow.** Whether PanelDNS has history and redirects is asked again
+  after a minute when it did not answer, not on every page.
+
 ## [1.10.1] — 2026-12-25
 
 Small corrections to the customer and staff pages. No settings change value, and nothing has to be done

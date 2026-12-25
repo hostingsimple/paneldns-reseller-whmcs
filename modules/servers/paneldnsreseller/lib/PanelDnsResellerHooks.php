@@ -469,12 +469,13 @@ class PanelDnsResellerHooks
     }
 
     /**
-     * MANAGE-DNS-01 (v1.10.0): the "Manage DNS" address for a domain on the client domain
-     * page, or null. Only for an Active domain of this client, and only when it is clear
+     * MANAGE-DNS-01 (v1.10.0), PANEL-FIRST-01 (v1.11.0): the two addresses for a domain on the
+     * client domain page, or null: `portal_url` opens it in the DNS control panel, `url` in
+     * the pages in WHMCS ("Quick edit"). Only for an Active domain of this client, and only when it is clear
      * which of their active DNS services it belongs to (the only one, or the one ordered
      * with it). Database only; the page behind it does the checks and the API calls.
      *
-     * @return array{url:string, domain:string, service_id:int}|null
+     * @return array{portal_url:string, url:string, domain:string, service_id:int}|null
      */
     public static function manageLinkForDomain(int $userId, int $domainId): ?array
     {
@@ -504,9 +505,11 @@ class PanelDnsResellerHooks
         if ($service === null) return null;
 
         $domain = strtolower(trim((string) $row->domain));
+        $page = static fn (string $action): string => 'clientarea.php?action=productdetails&id=' . (int) $service->service_id
+            . '&customAction=' . $action . '&dnsdomain=' . rawurlencode($domain) . '#dns-manager';
         return [
-            'url'        => 'clientarea.php?action=productdetails&id=' . (int) $service->service_id
-                . '&customAction=domain&dnsdomain=' . rawurlencode($domain) . '#dns-manager',
+            'portal_url' => $page('portal'),
+            'url'        => $page('domain'),
             'domain'     => $domain,
             'service_id' => (int) $service->service_id,
         ];

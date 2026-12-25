@@ -43,14 +43,18 @@ final class StaffViewTest extends TestCase
     private function view(array $query = []): string
     {
         $_GET = $query;
-        return PanelDnsResellerService::adminServicesTabFields(['serviceid' => 500, 'userid' => 7, 'serverhostname' => 'paneldns.test', 'serversecure' => true,
-            'model' => (object) ['dedicatedip' => '42']])['DNS records'];
+        $card = PanelDnsResellerService::adminServicesTabFields(['serviceid' => 500, 'userid' => 7, 'serverhostname' => 'paneldns.test', 'serversecure' => true,
+            'model' => (object) ['dedicatedip' => '42']])['PanelDNS'];
+        $this->assertSame(1, preg_match('/<h3>DNS records<\/h3>(.*)<\/div><p class="dnsm-help">Module version/s', $card, $m), 'the DNS records part of the card');
+        return $m[1];
     }
 
     public function test_nothing_is_loaded_until_it_is_asked_for(): void
     {
         $html = $this->view();
-        $this->assertSame('<a href="clientsservices.php?userid=7&amp;id=500&amp;paneldnsview=1">Show domains and records</a>', $html);
+        $this->assertSame(1, preg_match_all('/<a [^>]*href="([^"]*)"/', $html, $links));
+        $this->assertSame(['clientsservices.php?userid=7&amp;id=500&amp;paneldnsview=1'], $links[1]);
+        $this->assertSame('Show domains and records', strip_tags($html));
         $this->assertCount(2, $this->api->calls, 'the summary and the names, as before');
         $this->assertSame([], $this->api->callsTo('GET', '/api/v1/zones/9/records'));
     }

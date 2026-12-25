@@ -38,8 +38,8 @@ trait PanelDnsResellerZonePages
 
     /**
      * Does PanelDNS answer this path? Asked once an hour for a server's API token, not for
-     * each customer. Only a real answer is remembered: when PanelDNS is busy or down, the
-     * link is hidden on this page view and asked again on the next.
+     * each customer. When PanelDNS is busy or down, the link is hidden and asked again a
+     * minute later, so a slow PanelDNS does not hold up every page.
      */
     private function offered(string $feature, string $path, array $query): bool
     {
@@ -48,13 +48,13 @@ trait PanelDnsResellerZonePages
 
         $resp   = $this->api->get($path, $query);
         $status = (int) ($resp['status'] ?? 0);
-        if ($resp['ok'] || in_array($status, [403, 404], true)) $this->rememberOffer($feature, (bool) $resp['ok']);
+        $this->rememberOffer($feature, (bool) $resp['ok'], $resp['ok'] || in_array($status, [403, 404], true) ? null : 60);
         return (bool) $resp['ok'];
     }
 
-    private function rememberOffer(string $feature, bool $yes): void
+    private function rememberOffer(string $feature, bool $yes, ?int $seconds = null): void
     {
-        self::cache($this->offerKey($feature), $yes ? 1 : 0, $yes ? self::TTL_OFFERED : self::TTL_NOT_OFFERED);
+        self::cache($this->offerKey($feature), $yes ? 1 : 0, $seconds ?? ($yes ? self::TTL_OFFERED : self::TTL_NOT_OFFERED));
     }
 
     private function offerKey(string $feature): string
@@ -66,12 +66,24 @@ trait PanelDnsResellerZonePages
     private function zoneExtras(array $zone, bool $live): array
     {
         $id = (int) ($zone['id'] ?? 0);
-        if ($id <= 0) return ['has_history' => false, 'has_redirects' => false, 'certificates' => [], 'lookups' => ''];
-        return [
-            'has_history'   => $this->offered('history', "/api/v1/zones/{$id}/changes", ['per_page' => 1]),
-            'has_redirects' => $live && $this->offered('redirects', '/api/v1/url-redirects', ['zone_id' => $id, 'per_page' => 1]),
-            'certificates'  => $live ? $this->certificates($zone) : [],
+        if ($id <= 0) return ['has_history' => false, 'has_redirects' => false, 'certificates' => [], 'cert_short' => '', 'lookups' => ''];
+        $certificates = $live ? $this->certificates($zone) : [];
+        $bad          = array_column(array_filter($certificates, static fn (array $c): bool => $c['bad']), 'short');
+        return $this->zoneOffers($zone, $live) + [
+            'certificates'  => $certificates,
+            // PHONE-FIRST-01: one line on a phone; it opens to the full text.
+            'cert_short'    => count($bad) > 1 ? self::t('cert_many', ['count' => (string) count($bad)]) : (string) ($bad[0] ?? ''),
             'lookups'       => $live ? $this->lookups($id) : '',
+        ];
+    }
+
+    /** @return array{has_history:bool, has_redirects:bool} */
+    private function zoneOffers(array $zone, bool $live): array
+    {
+        $id = (int) ($zone['id'] ?? 0);
+        return [
+            'has_history'   => $id > 0 && $this->offered('history', "/api/v1/zones/{$id}/changes", ['per_page' => 1]),
+            'has_redirects' => $id > 0 && $live && $this->offered('redirects', '/api/v1/url-redirects', ['zone_id' => $id, 'per_page' => 1]),
         ];
     }
 
@@ -95,7 +107,9 @@ trait PanelDnsResellerZonePages
         foreach ($resp['ok'] && is_array($resp['data']) ? $resp['data'] : [] as $row) {
             if (is_array($row)) $rows[] = self::changeRow($row, (string) ($zone['name'] ?? ''));
         }
+        if ($resp['ok']) $this->rememberOffer('history', true);
         return $this->page('zone-history', [
+            'has_history' => true,
             'zone'    => $zone,
             'changes' => $rows,
             'pager'   => self::pager((int) ($resp['meta']['total'] ?? count($rows)), self::HISTORY_SHOWN, $pageNo),
@@ -248,7 +262,9 @@ trait PanelDnsResellerZonePages
         if ($gone) $form = null;
         $form ??= ['id' => 0, 'name' => '', 'target' => '', 'code' => 301, 'keep_path' => false, 'keep_query' => false, 'enabled' => true];
 
+        if ($list['ok']) $this->rememberOffer('redirects', true);
         $page = $this->page('zone-redirects', [
+            'has_redirects' => true,
             'zone'      => $zone,
             'zone_live' => PanelDnsResellerHooks::zoneIsLive(['data' => $zone]),
             'redirects' => $rows,
@@ -536,7 +552,13 @@ trait PanelDnsResellerZonePages
                 $left < 30 * 86400 => 'cert_ends',
                 default            => 'cert_ok',
             };
-            $out[] = ['bad' => $key !== 'cert_ok', 'left' => $left, 'text' => self::t($key, ['name' => $r['host'], 'date' => $date])];
+            $out[] = ['bad' => $key !== 'cert_ok', 'left' => $left, 'text' => self::t($key, ['name' => $r['host'], 'date' => $date]),
+                'short' => match ($key) {
+                    'cert_ended'    => self::t('cert_ended_short', ['date' => PanelDnsResellerText::date($r['at'], true, false)]),
+                    'cert_mismatch' => self::t('cert_mismatch_short'),
+                    'cert_ends'     => self::t('cert_ends_short', ['date' => PanelDnsResellerText::date($r['at'], true, false)]),
+                    default         => '',
+                }];
         }
         usort($out, static fn (array $a, array $b): int => [$b['bad'], $a['left']] <=> [$a['bad'], $b['left']]);
         return array_slice($out, 0, 5);
@@ -582,18 +604,29 @@ trait PanelDnsResellerZonePages
      * A sign-in link that opens this domain. The zone was just checked to be this customer's;
      * PanelDNS checks it against the sub-client again. The link works once, for a minute, so
      * it is made when it is clicked and used exactly as it came.
+     *
+     * PANEL-FIRST-01 (v1.11.0): the link on WHMCS's own domain page has the domain's name
+     * (dnsdomain) instead of the zone.
      */
     private function openPortal(): array
     {
+        if (!isset($_GET['zone']) && isset($_GET['dnsdomain'])) return $this->renderDomain(true);
+
         $zoneId = (int) ($_GET['zone'] ?? 0);
         if ($zoneId <= 0 || !$this->fetchOwnZone($zoneId)) {
             return $this->withFlash('error', self::t('not_found'), $this->renderZonesList());
         }
+        return $this->signInToZone($zoneId);
+    }
+
+    /** The sign-in itself. $zoneId was just checked to be this customer's. */
+    private function signInToZone(int $zoneId): array
+    {
         $resp = $this->api->mintSubClientSsoToken($this->subClientId, $zoneId);
         $url  = $resp['ok'] && is_array($resp['data']) ? (string) ($resp['data']['login_url'] ?? '') : '';
         if ($url === '') {
             $this->apiError($resp); // the reason, for the module log
-            return $this->withFlash('error', self::t('login_failed'), $this->renderRecords($zoneId));
+            return $this->withFlash('error', self::t('login_failed') . ' ' . self::t('login_failed_here'), $this->renderRecords($zoneId));
         }
         return $this->page('sso-redirect', ['redirect_url' => $url]);
     }

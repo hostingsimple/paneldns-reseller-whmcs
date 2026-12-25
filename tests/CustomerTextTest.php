@@ -133,7 +133,7 @@ final class CustomerTextTest extends TestCase
     public static function pageProvider(): array
     {
         return [
-            'overview'          => ['', [], 'Active', 'Manage DNS'],
+            'overview'          => ['', [], 'Active', 'Quick edit'],
             'suspended'         => ['', [], 'Suspended', 'See your invoices'],
             'domains'           => ['zones', [], 'Active', 'Your domains'],
             'records'           => ['records', ['zone' => '9'], 'Active', 'Add a record'],

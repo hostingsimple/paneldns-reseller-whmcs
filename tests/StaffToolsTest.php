@@ -186,19 +186,24 @@ final class StaffToolsTest extends TestCase
         $tab = $this->tab(FakeApi::json(200, ['ok' => true, 'data' => ['sub_client' => ['id' => 42, 'status' => 'suspended', 'updated_at' => '2026-12-20T09:30:00Z'], 'usage' => ['zones' => 0, 'records' => 0], 'limits' => ['zones' => 5, 'records' => 100]]]));
         $this->assertStringNotContainsString('2026-12-20T', $tab);
         $this->assertStringContainsString('2026', $tab);
-        preg_match_all('/(?<![-\w])color:\s*(#[0-9a-f]{3,6})/i', $tab, $m);
-        $this->assertNotSame([], $m[1]);
-        foreach ($m[1] as $c) $this->assertGreaterThanOrEqual(4.5, self::contrastOnWhite($c), $c);
+        $this->assertStringContainsString('data-s="warn">Suspended</span>', $tab, 'StyleTest checks the contrast of the colours');
+        $this->assertDoesNotMatchRegularExpression('/style="[^"]*(?<![-\w])color:/', $tab, 'every colour is in staff.css');
     }
 
-    private static function contrastOnWhite(string $hex): float
+    /** STAFF-CARD-01: names and numbers from PanelDNS are text, and the records have no bar (RECORD-LIMIT-01). */
+    public function test_the_service_tab_is_one_card_and_its_values_are_text(): void
     {
-        $hex = ltrim($hex, '#');
-        if (strlen($hex) === 3) $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
-        $l = array_map(static function (string $h): float {
-            $v = hexdec($h) / 255;
-            return $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
-        }, str_split($hex, 2));
-        return 1.05 / (0.2126 * $l[0] + 0.7152 * $l[1] + 0.0722 * $l[2] + 0.05);
+        $html = $this->tab(FakeApi::json(200, ['ok' => true, 'data' => ['sub_client' => ['id' => 42, 'status' => '<b>odd', 'email' => '<i>x@example.com'],
+            'usage' => ['zones' => 4, 'records' => 200], 'limits' => ['zones' => 5, 'records' => 100]]]), ['serverhostname' => 'x"><b>.example.com']);
+        $this->assertStringStartsWith('PanelDNS: <style>', $html);
+        $this->assertStringNotContainsString('<b>', $html);
+        $this->assertStringNotContainsString('<i>', $html);
+        $card = StaffCard::read($html);
+        $this->assertSame(['PanelDNS Sub-client ID 42', '&lt;b&gt;odd', '&lt;i&gt;x@example.com'], [$card['title'], $card['status'], $card['Sub-client Email']]);
+        $this->assertSame('4 / 5 80%', strip_tags($card['Domains used / limit']));
+        $this->assertSame('200 in total, up to 100 per domain', $card['Records']);
+        $this->assertSame(1, substr_count($html, '<progress '));
+        $this->assertStringContainsString('value="80" data-s="warn"', $html);
+        $this->assertSame('paneldnsreseller v' . PanelDnsResellerModule::VERSION, $card['version']);
     }
 }

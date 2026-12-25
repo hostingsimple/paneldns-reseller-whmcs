@@ -3,29 +3,38 @@
 
     {* The navigation is repeated in every page: include paths inside a WHMCS module are fragile. *}
     <nav class="dnsm-nav" aria-label="{$dns_t.nav_label|escape}">
-        <ul class="nav nav-tabs">
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}">{$dns_t.nav_service|escape}</a></li>
-            <li class="nav-item"><a class="nav-link" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager">{$dns_t.nav_domains|escape}</a></li>
-            <li class="nav-item active"><a class="nav-link active" aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager">{$dns_t.nav_import|escape}</a></li>
+        <ul>
+            <li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}"><span class="dnsm-i dnsm-i-home" aria-hidden="true"></span>{$dns_t.nav_service|escape}</a></li>
+            <li><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zones#dns-manager"><span class="dnsm-i dnsm-i-globe" aria-hidden="true"></span>{$dns_t.nav_domains|escape}</a></li>
+            <li><a aria-current="page" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import#dns-manager"><span class="dnsm-i dnsm-i-up" aria-hidden="true"></span>{$dns_t.nav_import|escape}</a></li>
+            {if $chosen}
+            <li class="dnsm-last"><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=portal&amp;zone={$chosen.id|escape}#dns-manager"><span class="dnsm-i dnsm-i-out" aria-hidden="true"></span>{$dns_t.open_zone_portal|escape}</a></li>
+            {else}
+            <li class="dnsm-last"><a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=sso#dns-manager"><span class="dnsm-i dnsm-i-out" aria-hidden="true"></span>{$dns_t.open_portal|escape}</a></li>
+            {/if}
         </ul>
     </nav>
+
 
     {if $flash}
         <div class="alert alert-{if $flash.type == 'success'}success{elseif $flash.type == 'warning'}warning{elseif $flash.type == 'info'}info{else}danger{/if}"
              role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
     {/if}
 
-    <h2>{$dns_t.import_title|escape}</h2>
+
+    <div class="dnsm-hero"><div class="dnsm-hero-top">
+        <span class="dnsm-tile" aria-hidden="true"><span class="dnsm-i dnsm-i-up"></span></span>
+        <div class="dnsm-hero-text"><div class="dnsm-title"><h2>{$dns_t.import_title|escape}</h2></div>{if $zones|@count > 0 && !$chosen}<p>{$dns_t.import_which|escape}</p>{/if}</div>
+    </div></div>
 
     {if $zones|@count == 0}
-        <p>{$dns_t.import_no_domains|escape} <a href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-create#dns-manager">{$dns_t.add_domain|escape}</a></p>
+        <div class="dnsm-empty"><span class="dnsm-tile dnsm-tile-s" aria-hidden="true"><span class="dnsm-i dnsm-i-globe"></span></span><p>{$dns_t.import_no_domains|escape}</p><a class="btn btn-primary" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-create#dns-manager"><span class="dnsm-i dnsm-i-plus" aria-hidden="true"></span>{$dns_t.add_domain|escape}</a></div>
     {elseif !$chosen}
-        <p>{$dns_t.import_which|escape}</p>
         <ul class="dnsm-list">
         {foreach $zones as $z}
             <li>
-                <span>{$z.name|escape}</span>
-                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import&amp;zone={$z.id|escape}#dns-manager" aria-label="{$dns_t.import_into|replace:':name':$z.name|escape}">{$dns_t.choose|escape}</a>
+                <span class="dnsm-grow dnsm-host">{$z.name|escape}</span>
+                <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=zone-import&amp;zone={$z.id|escape}#dns-manager" aria-label="{$dns_t.import_into|replace:':name':$z.name|escape}">{$dns_t.choose|escape}<span class="dnsm-i dnsm-i-arrow" aria-hidden="true"></span></a>
             </li>
         {/foreach}
         </ul>
