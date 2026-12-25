@@ -213,7 +213,8 @@ class PanelDnsEmbeddedDnsManager
     private function zoneHead(array $zone, array $vars): array
     {
         $live  = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]);
-        $extra = isset($vars['has_history']) ? $vars : $this->zoneOffers($zone, $live);
+        // A page that opened has its own tab, whatever the check of what is offered says.
+        $extra = $vars + (isset($vars['has_history'], $vars['has_redirects']) ? [] : $this->zoneOffers($zone, $live));
         return ($live ? PanelDnsResellerText::zoneStatus((string) ($zone['status'] ?? 'active')) : ['label' => self::t('not_live'), 'tone' => 'warn'])
             + ['live' => $live, 'history' => $extra['has_history'], 'redirects' => $extra['has_redirects']];
     }
@@ -323,6 +324,7 @@ class PanelDnsEmbeddedDnsManager
         $notes  = array_filter($rows, static fn (array $r) => array_key_exists('comment', $r)) !== [];
         $form ??= self::recordForm([], 0);
         $live   = PanelDnsResellerHooks::zoneIsLive(['data' => $zone]); // ZONE-SERVER-01
+        $check  = $live ? $this->cachedCheck($zone) : null; // NS-CHANGE-01
 
         $page = $this->page('zone-records', [
             'dns_search'     => $q,
@@ -335,7 +337,9 @@ class PanelDnsEmbeddedDnsManager
             'labels'         => PanelDnsResellerText::valueLabels(),
             'names'          => PanelDnsResellerText::NAME_EXAMPLES,
             'guided'         => self::guidedFields($form),
-            'ns_check'       => $live ? $this->cachedCheck($zone) : null, // NS-CHANGE-01
+            'ns_check'       => $check,
+            // PHONE-FIRST-01: one line on a phone. "Not here" is said only when a check saw it.
+            'ns_short'       => self::t(match ($check['state'] ?? '') { 'elsewhere' => 'not_here_short', 'partly' => 'partly_here_short', default => 'works_once_short' }),
             'zone'           => $zone,
             'zone_live'      => $live,
             'records'        => array_slice($found, ($pageNo - 1) * self::RECORDS_SHOWN, self::RECORDS_SHOWN),

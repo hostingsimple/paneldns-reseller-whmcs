@@ -38,6 +38,7 @@ return [
     'status'       => '状态',
     'last_checked' => '上次检查',
     'actions'      => '操作',
+    'more'         => '更多',
     'type'         => '类型',
     'name'         => '名称',
     'value'        => '值',
@@ -164,6 +165,9 @@ return [
     'points_here'       => '您的域名已指向这里。对这些记录的更改会生效。',
     'see_nameservers'   => '查看其域名服务器',
     'works_once'        => '当您的域名使用以下域名服务器后，这些记录才会生效：',
+    'works_once_short'  => '您的域名指向这里后即可生效',
+    'not_here_short'    => '您的域名尚未指向这里',
+    'partly_here_short' => '您的域名仅部分指向这里',
     'step_copy'         => '如果域名已在使用，请复制其现有记录',
     'step_nameservers'  => '更改或检查域名服务器',
     'open_zone_portal'  => '在 DNS 控制面板中打开',
@@ -495,6 +499,10 @@ return [
     'cert_ends'     => ':name 的安全证书将于 :date 到期。大多数证书会自动续期。如果此证书没有续期，请联系您的网站托管商。',
     'cert_ended'    => ':name 的安全证书已于 :date 到期。访客会看到警告。请联系您的网站托管商。',
     'cert_mismatch' => ':name 的安全证书属于另一个地址，因此访客会看到警告。请联系您的网站托管商。',
+    'cert_ends_short'     => '有证书将于 :date 到期',
+    'cert_ended_short'    => '有证书已于 :date 到期',
+    'cert_mismatch_short' => '有证书属于另一个地址',
+    'cert_many'           => ':count 个证书需要处理',
     'lookups_day'   => '过去 24 小时的 DNS 查询次数：:count。',
 
     // ── The control panel ──

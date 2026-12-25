@@ -56,6 +56,12 @@ final class StyleTest extends TestCase
             }
         }
         $this->assertSame(14, $seen, 'seven labels, light and dark');
+        // The word Delete, and the ring around what has the keyboard, on the page itself.
+        foreach (['|.dnsm' => '#ffffff', '|.dnsm[data-tone=dark]' => '#1f2430'] as $tone => $page) {
+            preg_match_all('/--(d-danger|d-focus):\s*(#[0-9a-f]{6})/', $rules[$tone], $m, PREG_SET_ORDER);
+            $this->assertCount(2, $m);
+            foreach ($m as [, $name, $hex]) $this->assertGreaterThanOrEqual($name === 'd-focus' ? 3 : 4.5, Css::contrast($hex, $page), "{$tone} {$name}");
+        }
     }
 
     /** @dataProvider sheets */

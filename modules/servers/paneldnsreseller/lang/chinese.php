@@ -38,6 +38,7 @@ return [
     'status'       => '狀態',
     'last_checked' => '上次檢查',
     'actions'      => '操作',
+    'more'         => '更多',
     'type'         => '類型',
     'name'         => '名稱',
     'value'        => '值',
@@ -164,6 +165,9 @@ return [
     'points_here'       => '您的網域已指向這裡。對這些記錄的變更會生效。',
     'see_nameservers'   => '查看其名稱伺服器',
     'works_once'        => '當您的網域使用以下名稱伺服器後，這些記錄才會生效：',
+    'works_once_short'  => '您的網域指向這裡後即可生效',
+    'not_here_short'    => '您的網域尚未指向這裡',
+    'partly_here_short' => '您的網域僅部分指向這裡',
     'step_copy'         => '如果網域已在使用，請複製其現有記錄',
     'step_nameservers'  => '變更或檢查名稱伺服器',
     'open_zone_portal'  => '在 DNS 控制台中開啟',
@@ -495,6 +499,10 @@ return [
     'cert_ends'     => ':name 的安全憑證將於 :date 到期。大多數憑證會自動續期。如果此憑證沒有續期，請聯絡您的網站代管商。',
     'cert_ended'    => ':name 的安全憑證已於 :date 到期。訪客會看到警告。請聯絡您的網站代管商。',
     'cert_mismatch' => ':name 的安全憑證屬於另一個網址，因此訪客會看到警告。請聯絡您的網站代管商。',
+    'cert_ends_short'     => '有憑證將於 :date 到期',
+    'cert_ended_short'    => '有憑證已於 :date 到期',
+    'cert_mismatch_short' => '有憑證屬於另一個網址',
+    'cert_many'           => ':count 個憑證需要處理',
     'lookups_day'   => '過去 24 小時的 DNS 查詢次數：:count。',
 
     // ── The control panel ──

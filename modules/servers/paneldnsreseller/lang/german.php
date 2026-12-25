@@ -38,6 +38,7 @@ return [
     'status'       => 'Status',
     'last_checked' => 'Zuletzt geprüft',
     'actions'      => 'Aktionen',
+    'more'         => 'Mehr',
     'type'         => 'Typ',
     'name'         => 'Name',
     'value'        => 'Wert',
@@ -164,6 +165,9 @@ return [
     'points_here'       => 'Ihre Domain zeigt hierher. Änderungen an diesen Einträgen sind wirksam.',
     'see_nameservers'   => 'Ihre Nameserver ansehen',
     'works_once'        => 'Diese Einträge funktionieren, sobald Ihre Domain diese Nameserver hat:',
+    'works_once_short'  => 'Gilt, sobald Ihre Domain hierher zeigt',
+    'not_here_short'    => 'Ihre Domain zeigt noch nicht hierher',
+    'partly_here_short' => 'Ihre Domain zeigt nur teilweise hierher',
     'step_copy'         => 'Falls sie schon genutzt wird, kopieren Sie die jetzigen Einträge Ihrer Domain',
     'step_nameservers'  => 'Nameserver ändern oder prüfen',
     'open_zone_portal'  => 'Im DNS-Control-Panel öffnen',
@@ -495,6 +499,10 @@ return [
     'cert_ends'     => 'Das Sicherheitszertifikat von :name endet am :date. Die meisten verlängern sich von selbst. Falls dieses es nicht tut, wenden Sie sich an Ihren Webhoster.',
     'cert_ended'    => 'Das Sicherheitszertifikat von :name ist am :date abgelaufen. Besucher sehen eine Warnung. Wenden Sie sich an Ihren Webhoster.',
     'cert_mismatch' => 'Das Sicherheitszertifikat von :name gilt für eine andere Adresse. Besucher sehen deshalb eine Warnung. Wenden Sie sich an Ihren Webhoster.',
+    'cert_ends_short'     => 'Zertifikat endet am :date',
+    'cert_ended_short'    => 'Zertifikat ist am :date abgelaufen',
+    'cert_mismatch_short' => 'Zertifikat gilt für eine andere Adresse',
+    'cert_many'           => ':count Zertifikate brauchen Aufmerksamkeit',
     'lookups_day'   => 'DNS-Abfragen in den letzten 24 Stunden: :count.',
 
     // ── The control panel ──

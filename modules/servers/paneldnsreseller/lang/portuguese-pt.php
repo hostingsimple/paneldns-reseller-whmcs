@@ -38,6 +38,7 @@ return [
     'status'       => 'Estado',
     'last_checked' => 'Última verificação',
     'actions'      => 'Ações',
+    'more'         => 'Mais',
     'type'         => 'Tipo',
     'name'         => 'Nome',
     'value'        => 'Valor',
@@ -164,6 +165,9 @@ return [
     'points_here'       => 'O seu domínio aponta para aqui. As alterações a estes registos têm efeito.',
     'see_nameservers'   => 'Ver os servidores de nomes',
     'works_once'        => 'Estes registos funcionam quando o seu domínio tiver estes servidores de nomes:',
+    'works_once_short'  => 'Funciona quando o seu domínio apontar para aqui',
+    'not_here_short'    => 'O seu domínio ainda não aponta para aqui',
+    'partly_here_short' => 'O seu domínio só aponta para aqui em parte',
     'step_copy'         => 'Se já estiver em uso, copie os registos que o seu domínio tem agora',
     'step_nameservers'  => 'Alterar ou verificar os servidores de nomes',
     'open_zone_portal'  => 'Abrir no painel de controlo de DNS',
@@ -495,6 +499,10 @@ return [
     'cert_ends'     => 'O certificado de segurança de :name termina em :date. A maioria renova-se sozinha. Se este não se renovar, contacte o seu fornecedor de alojamento web.',
     'cert_ended'    => 'O certificado de segurança de :name terminou em :date. Os visitantes veem um aviso. Contacte o seu fornecedor de alojamento web.',
     'cert_mismatch' => 'O certificado de segurança de :name é para outro endereço, por isso os visitantes veem um aviso. Contacte o seu fornecedor de alojamento web.',
+    'cert_ends_short'     => 'Um certificado termina em :date',
+    'cert_ended_short'    => 'Um certificado terminou em :date',
+    'cert_mismatch_short' => 'Um certificado é para outro endereço',
+    'cert_many'           => ':count certificados precisam de atenção',
     'lookups_day'   => 'Consultas DNS nas últimas 24 horas: :count.',
 
     // ── The control panel ──

@@ -261,8 +261,84 @@ final class ZonePagesTest extends DnsPageCase
         $up = false;
         $this->api->on('GET', self::CHANGES, function () use (&$up) { return $up ? self::listing([], 1) : FakeApi::json(502, 'gateway'); });
         $this->assertStringNotContainsString('Change history', $this->get('records'));
+        $asked = count($this->api->callsTo('GET', self::CHANGES));
+        $this->get('records');
+        $this->assertCount($asked, $this->api->callsTo('GET', self::CHANGES), 'not asked on every page while it is down');
         $up = true;
+        \WHMCS\Cache\Store::clear(); // a minute later
         $this->assertStringContainsString('Change history', $this->get('records'));
+    }
+
+    /** A page that opened is in its own tabs, and what it learned saves the next page a call. */
+    public function test_a_page_that_opened_keeps_its_own_tab(): void
+    {
+        $this->withHistory([]);
+        $this->withRedirects();
+        foreach (['history' => self::CHANGES, 'redirects' => self::REDIRECTS] as $page => $path) {
+            \WHMCS\Cache\Store::clear();
+            $this->get($page);
+            $calls = count($this->api->callsTo('GET', $path));
+            $this->assertStringContainsString('customAction=' . $page, $this->get('nameservers'));
+            $this->assertCount($calls, $this->api->callsTo('GET', $path), $page);
+        }
+        \WHMCS\Cache\Store::clear();
+        $this->api->on('GET', self::CHANGES, FakeApi::json(502, 'gateway'));
+        $this->assertSame(1, self::dom($this->get('history'))->query('//nav[contains(@class, "dnsm-tabs")]//a[@aria-current="page"]')->length);
+    }
+
+    // ── PHONE-FIRST-01 ───────────────────────────────────────────────────────
+
+    /** On a phone the notices above the records are one line each; nothing they say is lost. */
+    public function test_the_notices_above_the_records_have_a_short_line_that_opens(): void
+    {
+        $certs = [self::cert('soon.example.com', 6)];
+        $this->api->on('GET', '/api/v1/zones/9/expiry', function () use (&$certs) { return FakeApi::json(200, ['ok' => true, 'meta' => ['certificates' => true], 'data' => $certs]); });
+        $lines = function (): array {
+            $x = self::dom($this->get('records'));
+            $this->assertSame(0, $x->query('//section[contains(@class, "dnsm-add")]//details[contains(@class, "dnsm-line")]')->length, 'above the records');
+            $out = [];
+            foreach ($x->query('//details[contains(@class, "dnsm-line") and not(@open)]') as $d) $out[trim($x->evaluate('string(summary)', $d))] = trim((string) preg_replace('/\s+/', ' ', $d->textContent));
+            return $out;
+        };
+
+        $shown = $lines();
+        $this->assertCount(2, $shown);
+        $this->assertStringContainsString('These records work once your domain has these nameservers:', $shown['Works once your domain points here']);
+        $this->assertStringContainsString('Change or check the nameservers', $shown['Works once your domain points here']);
+        unset($shown['Works once your domain points here']);
+        $this->assertMatchesRegularExpression('/^Certificate ends on \d{4}-\d\d-\d\d$/', (string) key($shown));
+        $this->assertStringContainsString('certificate of soon.example.com ends on', (string) current($shown));
+
+        \WHMCS\Cache\Store::clear();
+        $certs = [self::cert('fine.example.com', 80), self::cert('over.example.com', -2), self::cert('wrong.example.com', 80, 'mismatch')];
+        $shown = $lines();
+        $this->assertStringContainsString('over.example.com ended on', $shown['2 certificates need attention']);
+        $this->assertStringContainsString('wrong.example.com is for another address', $shown['2 certificates need attention']);
+        $this->assertStringNotContainsString('fine.example.com', $shown['2 certificates need attention']);
+
+        \WHMCS\Cache\Store::clear();
+        $certs = [self::cert('fine.example.com', 80)];
+        $this->assertCount(1, $lines(), 'nothing is wrong with the certificate');
+    }
+
+    /** Every button in the band is also behind More, which a phone shows instead. */
+    public function test_more_holds_the_same_links_as_the_band(): void
+    {
+        $x     = self::dom($this->get('records'));
+        $links = static fn (string $box): array => array_map(static fn ($a) => $a->getAttribute('href') . ' ' . trim($a->textContent), iterator_to_array($x->query($box . '//a')));
+        $band  = $links('//div[contains(@class, "dnsm-hero")]/div[contains(@class, "dnsm-actions") and contains(@class, "dnsm-desk")]');
+        $this->assertCount(3, $band);
+        $this->assertSame($band, $links('//details[contains(@class, "dnsm-more") and contains(@class, "dnsm-phone")]'));
+    }
+
+    /** Edit opens at the form; when the record cannot be edited, at the message that says why. */
+    public function test_edit_leads_to_the_form_or_to_the_reason(): void
+    {
+        $this->records = [['id' => 5, 'name' => 'www', 'type' => 'A', 'content' => '192.0.2.7', 'ttl' => 300, 'comment' => null]];
+        $this->assertStringContainsString('edit=5#dnsm-edit"', $this->get('records'));
+        $place = fn (string $id): array => array_map(static fn ($e) => $e->nodeName, iterator_to_array(self::dom($this->get('records', ['zone' => '9', 'edit' => $id]))->query('//*[@id="dnsm-edit"]')));
+        $this->assertSame(['summary'], $place('5'));
+        $this->assertSame(['div'], $place('99'));
     }
 
     // ── QUEUE-FULL-01 ────────────────────────────────────────────────────────

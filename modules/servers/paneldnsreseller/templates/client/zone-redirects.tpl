@@ -14,7 +14,7 @@
 
     {if $flash}
         <div class="alert alert-{if $flash.type == 'success'}success{elseif $flash.type == 'warning'}warning{elseif $flash.type == 'info'}info{else}danger{/if}"
-             role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message>{$flash.msg|escape}</div>
+             role="{if $flash.type == 'error'}alert{else}status{/if}" tabindex="-1" data-dnsm-message{if !$form.id} id="dnsm-edit"{/if}>{$flash.msg|escape}</div>
     {/if}
 
 
@@ -66,7 +66,7 @@
                     <td role="cell" data-label="{$dns_t.status|escape}" data-plain><span class="dnsm-pill" data-s="{if !$r.enabled}mute{elseif $r.help}warn{else}ok{/if}">{$r.state|escape}</span>{if $r.help}<div class="dnsm-help">{$r.help|escape}</div>{/if}</td>
                     <td role="cell" class="dnsm-actions-cell">
                         <div class="dnsm-actions">
-                            <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=redirects&amp;zone={$zone.id|escape}&amp;edit={$r.id|escape}#dnsm-redirect-title" aria-label="{$dns_t.redirect_edit_label|replace:':name':$r.host|escape}"><span class="dnsm-i dnsm-i-edit" aria-hidden="true"></span>{$dns_t.edit|escape}</a>
+                            <a class="btn btn-default btn-sm" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=redirects&amp;zone={$zone.id|escape}&amp;edit={$r.id|escape}#dnsm-edit" aria-label="{$dns_t.redirect_edit_label|replace:':name':$r.host|escape}"><span class="dnsm-i dnsm-i-edit" aria-hidden="true"></span>{$dns_t.edit|escape}</a>
                             <a class="btn btn-sm dnsm-quiet" href="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction=redirect-delete&amp;zone={$zone.id|escape}&amp;redirect={$r.id|escape}#dns-manager" aria-label="{$dns_t.redirect_delete_label|replace:':name':$r.host|escape}"><span class="dnsm-i dnsm-i-trash" aria-hidden="true"></span>{$dns_t.delete|escape}</a>
                         </div>
                     </td>
@@ -77,7 +77,7 @@
     {/if}
 
     {if $zone_live && !$error}
-    <section class="dnsm-section dnsm-panel" aria-labelledby="dnsm-redirect-title">
+    <section class="dnsm-section dnsm-panel" aria-labelledby="dnsm-redirect-title"{if $form.id} id="dnsm-edit"{/if}>
         <div class="dnsm-ph"><span class="dnsm-tile dnsm-tile-s" aria-hidden="true"><span class="dnsm-i dnsm-i-redirect"></span></span><h3 id="dnsm-redirect-title">{if $form.id}{$dns_t.redirect_edit|replace:':name':$form.host|escape}{else}{$dns_t.redirect_add|escape}{/if}</h3></div>
         <form method="post" action="clientarea.php?action=productdetails&amp;id={$service_id|escape}&amp;customAction={if $form.id}do-redirect-update{else}do-redirect-create{/if}#dns-manager">
             <input type="hidden" name="csrf" value="{$csrf|escape}">

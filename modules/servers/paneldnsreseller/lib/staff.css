@@ -4,7 +4,6 @@
 .dnsm {
   --d-accent: #3b5bdb; --d-on: #fff; --d-focus: #1a66cc; --d-danger: #b3261e;
   --d-tint: rgba(120, 130, 150, .10); --d-edge: rgba(120, 130, 150, .30);
-  --d-tint: color-mix(in srgb, var(--d-accent) 8%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 24%, transparent);
   --d-line: rgba(120, 130, 150, .28); --d-strong: rgba(110, 120, 140, .60); --d-fill: rgba(120, 130, 150, .08);
   --d-field: #fff; --d-field-ink: #1f2430;
   --ok-bg: #dff5e7; --ok: #0f5c34; --ok-dot: #1a9150; --warn-bg: #fdefcf; --warn: #704300; --warn-dot: #c77700;
@@ -14,11 +13,14 @@
 }
 .dnsm[data-tone=dark] {
   --d-focus: #8ab8ff; --d-danger: #ff9d94; --d-line: rgba(160, 172, 196, .26); --d-strong: rgba(170, 182, 206, .62); --d-fill: rgba(160, 172, 196, .09);
-  --d-tint: color-mix(in srgb, var(--d-accent) 18%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 45%, transparent);
   --d-field: rgba(255, 255, 255, .06); --d-field-ink: inherit;
   --ok-bg: #143d29; --ok: #9be8bd; --ok-dot: #3fcb80; --warn-bg: #45330d; --warn: #ffd98a; --warn-dot: #f0ae35;
   --bad-bg: #4d1d1a; --bad: #ffbdb6; --bad-dot: #ff7467; --info-bg: #1b3358; --info: #b5d1ff; --mute-bg: #353b47; --mute: #d0d6e2; --mute-dot: #97a1b5;
   --name-bg: #37275c; --name: #d6c4ff; --text-bg: #123f3b; --text: #9be5dc;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .dnsm { --d-tint: color-mix(in srgb, var(--d-accent) 8%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 24%, transparent); }
+  .dnsm[data-tone=dark] { --d-tint: color-mix(in srgb, var(--d-accent) 18%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 45%, transparent); }
 }
 .dnsm *, .dnsm *::before, .dnsm *::after { box-sizing: border-box; }
 .dnsm h2, .dnsm h3, .dnsm h4 { margin: 0; padding: 0; border: 0; color: inherit; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
@@ -212,4 +214,5 @@
 /* The addon's seven tabs. */
 
 /* A table that closes a panel: the panel is its outline. */
-
+/* Long names and values break only when there is no room, not in the middle of a short word. */
+.dnsm-staff td > .dnsm-host { display: inline-block; min-width: 9em; } .dnsm-staff td .dnsm-to > .dnsm-mono { min-width: 16em; }

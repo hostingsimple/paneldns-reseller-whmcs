@@ -42,6 +42,7 @@ return [
     'status'       => 'Status',
     'last_checked' => 'Last checked',
     'actions'      => 'Actions',
+    'more'         => 'More',
     'type'         => 'Type',
     'name'         => 'Name',
     'value'        => 'Value',
@@ -168,6 +169,9 @@ return [
     'points_here'       => 'Your domain points here. Changes to these records are live.',
     'see_nameservers'   => 'See its nameservers',
     'works_once'        => 'These records work once your domain has these nameservers:',
+    'works_once_short'  => 'Works once your domain points here',
+    'not_here_short'    => 'Your domain does not point here yet',
+    'partly_here_short' => 'Your domain only partly points here',
     'step_copy'         => 'If it is in use already, copy the records your domain has now',
     'step_nameservers'  => 'Change or check the nameservers',
     'open_zone_portal'  => 'Open in DNS control panel',
@@ -499,6 +503,10 @@ return [
     'cert_ends'     => 'The security certificate of :name ends on :date. Most renew by themselves. If this one does not, contact your web host.',
     'cert_ended'    => 'The security certificate of :name ended on :date. Visitors see a warning. Contact your web host.',
     'cert_mismatch' => 'The security certificate of :name is for another address, so visitors see a warning. Contact your web host.',
+    'cert_ends_short'     => 'Certificate ends on :date',
+    'cert_ended_short'    => 'Certificate ended on :date',
+    'cert_mismatch_short' => 'Certificate is for another address',
+    'cert_many'           => ':count certificates need attention',
     'lookups_day'   => 'DNS lookups in the last 24 hours: :count.',
 
     // ── The control panel ──

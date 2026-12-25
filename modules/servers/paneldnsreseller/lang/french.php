@@ -38,6 +38,7 @@ return [
     'status'       => 'État',
     'last_checked' => 'Dernière vérification',
     'actions'      => 'Actions',
+    'more'         => 'Plus',
     'type'         => 'Type',
     'name'         => 'Nom',
     'value'        => 'Valeur',
@@ -164,6 +165,9 @@ return [
     'points_here'       => 'Votre domaine pointe ici. Les modifications de ces enregistrements prennent effet.',
     'see_nameservers'   => 'Voir ses serveurs de noms',
     'works_once'        => 'Ces enregistrements fonctionnent une fois que votre domaine a ces serveurs de noms :',
+    'works_once_short'  => 'Actif dès que votre domaine pointe ici',
+    'not_here_short'    => 'Votre domaine ne pointe pas encore ici',
+    'partly_here_short' => 'Votre domaine ne pointe ici qu\'en partie',
     'step_copy'         => 'S\'il est déjà utilisé, copiez les enregistrements actuels de votre domaine',
     'step_nameservers'  => 'Changer ou vérifier les serveurs de noms',
     'open_zone_portal'  => 'Ouvrir dans le panneau de contrôle DNS',
@@ -495,6 +499,10 @@ return [
     'cert_ends'     => 'Le certificat de sécurité de :name prend fin le :date. La plupart se renouvellent tout seuls. Si ce n\'est pas le cas, contactez votre hébergeur web.',
     'cert_ended'    => 'Le certificat de sécurité de :name a pris fin le :date. Les visiteurs voient un avertissement. Contactez votre hébergeur web.',
     'cert_mismatch' => 'Le certificat de sécurité de :name est pour une autre adresse : les visiteurs voient un avertissement. Contactez votre hébergeur web.',
+    'cert_ends_short'     => 'Un certificat prend fin le :date',
+    'cert_ended_short'    => 'Un certificat a pris fin le :date',
+    'cert_mismatch_short' => 'Un certificat est pour une autre adresse',
+    'cert_many'           => ':count certificats demandent votre attention',
     'lookups_day'   => 'Requêtes DNS ces dernières 24 heures : :count.',
 
     // ── The control panel ──

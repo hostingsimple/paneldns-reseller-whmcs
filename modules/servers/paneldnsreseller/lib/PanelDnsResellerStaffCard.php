@@ -30,7 +30,7 @@ final class PanelDnsResellerStaffCard
             foreach ($c['meters'] as [$label, $value, $of]) {
                 $pct = $of !== null && $of[1] > 0 ? (int) min(100, round($of[0] * 100 / $of[1])) : null;
                 $h  .= "<div><dt>{$label}</dt><dd class=\"dnsm-num\">{$value}" . ($pct !== null
-                    ? '<progress max="100" value="' . $pct . '"' . ($pct >= 100 ? ' data-s="bad"' : ($pct >= 80 ? ' data-s="warn"' : '')) . ' aria-hidden="true"></progress>' : '') . '</dd></div>';
+                    ? '<progress max="100" value="' . $pct . '"' . ($pct >= 90 ? ' data-s="bad"' : ($pct >= 75 ? ' data-s="warn"' : '')) . ' aria-hidden="true"></progress>' : '') . '</dd></div>';
             }
             $h .= '</dl>';
         }

@@ -4,7 +4,15 @@
 
   // Take the theme's main button colour, and find out whether the page is dark. A theme can
   // switch while the page is open, so look again when the page's own classes change.
-  function rgb(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); m = m && m[1].split(/[ ,\/]+/).map(Number); return m && (m.length < 4 || m[3] > 0.5) ? m : null; }
+  function rgb(c) {
+    var m = /^rgba?\(([^)]+)\)/.exec(c || ''), g;
+    if (m) m = m[1].split(/[ ,\/]+/).map(Number);
+    else if (c) { // oklch(), lab(), color(): let the browser work it out
+      g = document.createElement('canvas'); g.width = g.height = 1; g = g.getContext('2d');
+      if (g) { g.fillStyle = 'transparent'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); m = [].slice.call(g.getImageData(0, 0, 1, 1).data); m[3] /= 255; }
+    }
+    return m && (m.length < 4 || m[3] > 0.5) ? m : null;
+  }
   function paint() {
     var probe = document.createElement('span'), c, ground = null, el = root;
     probe.className = 'btn btn-primary';

@@ -5,7 +5,6 @@
 .dnsm {
   --d-accent: #3b5bdb; --d-on: #fff; --d-focus: #1a66cc; --d-danger: #b3261e;
   --d-tint: rgba(120, 130, 150, .10); --d-edge: rgba(120, 130, 150, .30);
-  --d-tint: color-mix(in srgb, var(--d-accent) 8%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 24%, transparent);
   --d-line: rgba(120, 130, 150, .28); --d-strong: rgba(110, 120, 140, .60); --d-fill: rgba(120, 130, 150, .08);
   --d-field: #fff; --d-field-ink: #1f2430;
   --ok-bg: #dff5e7; --ok: #0f5c34; --ok-dot: #1a9150; --warn-bg: #fdefcf; --warn: #704300; --warn-dot: #c77700;
@@ -15,11 +14,14 @@
 }
 .dnsm[data-tone=dark] {
   --d-focus: #8ab8ff; --d-danger: #ff9d94; --d-line: rgba(160, 172, 196, .26); --d-strong: rgba(170, 182, 206, .62); --d-fill: rgba(160, 172, 196, .09);
-  --d-tint: color-mix(in srgb, var(--d-accent) 18%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 45%, transparent);
   --d-field: rgba(255, 255, 255, .06); --d-field-ink: inherit;
   --ok-bg: #143d29; --ok: #9be8bd; --ok-dot: #3fcb80; --warn-bg: #45330d; --warn: #ffd98a; --warn-dot: #f0ae35;
   --bad-bg: #4d1d1a; --bad: #ffbdb6; --bad-dot: #ff7467; --info-bg: #1b3358; --info: #b5d1ff; --mute-bg: #353b47; --mute: #d0d6e2; --mute-dot: #97a1b5;
   --name-bg: #37275c; --name: #d6c4ff; --text-bg: #123f3b; --text: #9be5dc;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .dnsm { --d-tint: color-mix(in srgb, var(--d-accent) 8%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 24%, transparent); }
+  .dnsm[data-tone=dark] { --d-tint: color-mix(in srgb, var(--d-accent) 18%, transparent); --d-edge: color-mix(in srgb, var(--d-accent) 45%, transparent); }
 }
 .dnsm *, .dnsm *::before, .dnsm *::after { box-sizing: border-box; }
 .dnsm h2, .dnsm h3, .dnsm h4 { margin: 0; padding: 0; border: 0; color: inherit; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
@@ -131,7 +133,7 @@
 .dnsm-head p { margin: 0; }
 .dnsm-intro { margin: 0 0 20px !important; } .dnsm h2 + .dnsm-intro, .dnsm h3 + p, .dnsm h3 + .dnsm-intro { margin-top: 6px !important; }
 .dnsm-panel { border: 1px solid var(--d-line); border-radius: 12px; padding: 20px; }
-#dnsm-form-title, #dnsm-redirect-title { scroll-margin-top: 90px; }
+#dnsm-form-title, #dnsm-redirect-title, #dnsm-edit { scroll-margin-top: 90px; }
 .dnsm-panel > :last-child, .dnsm-panel form > :last-child { margin-bottom: 0; }
 .dnsm-cols { display: grid; gap: 20px; }
 .dnsm-ph { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
@@ -228,7 +230,13 @@
 
 .dnsm a:focus-visible, .dnsm button:focus-visible, .dnsm input:focus-visible, .dnsm select:focus-visible, .dnsm textarea:focus-visible, .dnsm summary:focus-visible, .dnsm [tabindex]:focus-visible { outline: 3px solid var(--d-focus); outline-offset: 2px; }
 .dnsm-pair > .dnsm-i { display: none; }
+/* PHONE-FIRST-01: on a phone, a notice above the records is one line that opens. */
+.dnsm details.dnsm-line { margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--d-line); border-radius: 10px; }
+.dnsm details.dnsm-line[data-s=warn] { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.dnsm-line > summary > .dnsm-i-turn { margin-left: auto; } .dnsm-line > summary > span:not(.dnsm-i) { min-width: 0; }
+.dnsm-line > :last-child { padding-bottom: 10px; } .dnsm-line > summary:last-child { padding-bottom: 6px; } .dnsm-line .dnsm-steps { margin-top: 6px; }
 @media (min-width: 768px) {
+  .dnsm .dnsm-phone { display: none !important; }
   .dnsm-hero-z { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, auto); } .dnsm-hero-z > .dnsm-tabs { grid-column: 1 / -1; grid-row: 2; } .dnsm-hero-z > .dnsm-actions { grid-column: 2; grid-row: 1; align-self: center; justify-content: flex-end; padding: 16px 20px 16px 0; border: 0; }
   .dnsm-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.5fr); gap: 0 14px; } .dnsm-pair > .dnsm-i { display: block; margin-top: 2.35em; }
   #dnsm-priority-field { grid-column: 1 / -1; } #dnsm-priority { max-width: 140px; } .dnsm .dnsm-w-host { width: 38%; }
@@ -244,13 +252,21 @@
   .dnsm .btn, .dnsm-tabs a, .dnsm-nav a, .dnsm summary { min-height: 44px; }
   .dnsm-hero-top { padding: 16px; } .dnsm-hero-top > .dnsm-actions { flex: 1 1 100%; } .dnsm-hero-top > .dnsm-actions .btn { flex: 1 1 auto; }
   .dnsm-tile { width: 42px; height: 42px; } .dnsm-title h2, .dnsm-title h3, .dnsm-title strong { font-size: 1.3em; }
-  .dnsm-hero-text { flex-basis: 180px; } .dnsm-hero-z > .dnsm-actions .btn { flex: 1 1 auto; }
+  .dnsm-hero-text { flex-basis: 180px; }
   /* One row that slides sideways, so the page itself starts higher up. */
   .dnsm-tabs { padding: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; } .dnsm-tabs ul { flex-wrap: nowrap; } .dnsm-tabs li { flex: none; } .dnsm-tabs a { padding: 8px 12px; } .dnsm-tabs a:focus-visible { outline-offset: -3px; }
   .dnsm-nav .dnsm-last { margin-left: 0; }
   .dnsm-verdict { flex-wrap: nowrap; padding: 16px; gap: 12px; } .dnsm-verdict > .dnsm-i { width: 26px; height: 26px; }
   .dnsm .dnsm-submit .btn { flex: 1 1 100%; }
   .dnsm .dnsm-check { padding: 8px 0; margin-bottom: 4px; }
+  .dnsm .dnsm-desk { display: none !important; } .dnsm-hero { margin-bottom: 16px; } .dnsm-line ~ .dnsm-add { margin-top: 16px; }
+  /* "Add a record" and "More" side by side; the open one takes the full width. */
+  .dnsm-add { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 8px; } .dnsm-add > * { grid-column: 1 / -1; }
+  .dnsm-add > details:not([open]) { grid-column: 1; } .dnsm-add > details.dnsm-more:not([open]) { grid-column: 2; }
+  .dnsm .dnsm-add > details.dnsm-more:not([open]) > summary { background: transparent; border: 1px solid var(--d-strong); color: inherit; }
+  .dnsm .dnsm-add > details.dnsm-more[open] { padding: 6px 16px 16px; border-color: var(--d-line); background: transparent; }
+  .dnsm-search-k { flex-wrap: nowrap; gap: 8px; } .dnsm-search-k .dnsm-search-text { flex: 1 1 0; min-width: 0; } .dnsm-search-k > div + div { flex: 0 0 92px; }
+  .dnsm .dnsm-search-k .btn { flex: none; width: 44px; padding: 0; } .dnsm-search-k .dnsm-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .dnsm .table, .dnsm .table > tbody, .dnsm .table > tbody > tr, .dnsm .table > tbody > tr > td { display: block; width: 100%; }
   .dnsm .table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .dnsm .table > tbody > tr { padding: 12px 16px; } .dnsm .table > tbody > tr + tr { border-top: 1px solid var(--d-line); }

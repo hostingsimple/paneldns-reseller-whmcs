@@ -17,11 +17,17 @@ changed the module's templates, make your changes again in the new ones.
   setup, redirects and history. Records, redirects and changes read as "what, name, value"
   lines, with the domain part of a name dimmed. On a phone each line becomes a card and the
   tabs scroll sideways.
+- **Records come first on a phone (PHONE-FIRST-01).** The nameservers a domain needs and a certificate
+  that needs attention are one line each above the records, and open to the full text. Download
+  records, Import and Delete domain are behind **More**, beside Add a record. All of it works without
+  JavaScript. On a wider screen nothing is folded.
 - **The colours are your theme's.** Buttons, tabs and icons take the main colour of your WHMCS theme,
   on light and dark backgrounds, and follow a theme switch while the page is open. Nothing is
   loaded from another website.
 - **Service page in the admin area (STAFF-CARD-01).** The rows of the PanelDNS part are one card: status,
   problems, usage and details, then the domains and records.
+- **Fewer waits when PanelDNS is slow.** Whether PanelDNS has history and redirects is asked again
+  after a minute when it did not answer, not on every page.
 
 ## [1.10.1] — 2026-12-25
 
